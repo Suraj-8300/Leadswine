@@ -1,0 +1,39 @@
+# Supabase Edge Functions configuration
+# Note: pairing-code (redeem action) and payment-auto-match (webhook secret)
+# handle their own authorization inside the function code.
+
+[functions.pairing-code]
+verify_jwt = false
+
+[functions.payment-auto-match]
+verify_jwt = false
+
+[functions.auth-bootstrap]
+verify_jwt = true
+
+[functions.seller-confirm]
+verify_jwt = true
+
+[functions.approval-request]
+verify_jwt = true
+
+[functions.device-enroll]
+verify_jwt = true
+
+[functions.entitlement-heartbeat]
+verify_jwt = true
+
+[functions.settings-sync]
+verify_jwt = true
+
+[functions.lead-events-ingest]
+verify_jwt = true
+
+[functions.payment-order]
+verify_jwt = true
+
+[functions.download-extension]
+verify_jwt = true
+
+[functions.admin-actions]
+verify_jwt = true

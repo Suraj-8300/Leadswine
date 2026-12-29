@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+.pnp/
+.pnp.js
+
+# Builds & outputs
+dist/
+build/
+.next/
+out/
+extension/dist/*.zip
+!extension/dist/.gitkeep
+
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# Supabase local
+backend/supabase/.branches/
+backend/supabase/.temp/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
+npm-debug.log*
