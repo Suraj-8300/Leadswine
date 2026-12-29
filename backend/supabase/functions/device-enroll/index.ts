@@ -15,13 +15,10 @@ Deno.serve(async (req) => {
       return errorJson('Valid deviceIdHash is required', 'INVALID_DEVICE', 400);
     }
 
-    // Check existing entitlement & device limit before enrolling new device
+    // Check existing entitlement & device limit before enrolling/re-enrolling device
     const preCheck = await checkEntitlement(adminClient, profile.id, deviceIdHash);
     if (!preCheck.allowed && preCheck.state === 'device_limit') {
       return errorJson(preCheck.reason ?? 'Device limit reached', 'DEVICE_LIMIT_REACHED', 403);
-    }
-    if (!preCheck.allowed && preCheck.state === 'device_revoked') {
-      return errorJson(preCheck.reason ?? 'Device revoked', 'DEVICE_REVOKED', 403);
     }
 
     const { data: existing } = await adminClient
@@ -33,9 +30,26 @@ Deno.serve(async (req) => {
 
     let device = existing;
     if (existing) {
+      // Allow re-enrolling a previously revoked device if the customer has an active subscription & free slot
+      const canReEnroll =
+        existing.status === 'revoked' &&
+        Boolean(preCheck.subscription) &&
+        preCheck.deviceCount < preCheck.maxDevices;
+
+      if (existing.status === 'revoked' && !canReEnroll) {
+        return errorJson(
+          preCheck.subscription
+            ? `Device limit reached (${preCheck.deviceCount}/${preCheck.maxDevices}). Free a slot to re-enroll.`
+            : 'Active subscription required to re-enroll this device.',
+          preCheck.subscription ? 'DEVICE_LIMIT_REACHED' : 'SUBSCRIPTION_REQUIRED',
+          403
+        );
+      }
+
       const { data: updated } = await adminClient
         .from('devices')
         .update({
+          ...(canReEnroll ? { status: 'active', enrolled_at: new Date().toISOString() } : {}),
           last_seen_at: new Date().toISOString(),
           device_label: deviceLabel ? String(deviceLabel).slice(0, 120) : existing.device_label,
           extension_version: extensionVersion ? String(extensionVersion).slice(0, 32) : existing.extension_version,
