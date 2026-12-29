@@ -2,7 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 
 export const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || '';
 export const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
-export const UPI_VPA = import.meta.env.VITE_UPI_VPA || 'your-upi@okaxis';
+export const UPI_VPA = import.meta.env.VITE_UPI_VPA || '9022105175-2@axl';
 export const UPI_PAYEE_NAME = import.meta.env.VITE_UPI_PAYEE_NAME || 'LeadsWine';
 export const BASE_PRICE_INR = Number(import.meta.env.VITE_BASE_PRICE_INR || 1000);
 
