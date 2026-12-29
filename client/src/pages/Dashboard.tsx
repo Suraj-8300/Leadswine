@@ -63,7 +63,20 @@ export default function Dashboard({ session }: { session: Session }) {
 
   useEffect(() => {
     void loadAll();
-  }, [loadAll]);
+    const channel = supabase
+      .channel(`client-live-${session.user.id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'payment_orders', filter: `customer_id=eq.${session.user.id}` }, () => void loadAll())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'subscriptions', filter: `customer_id=eq.${session.user.id}` }, () => void loadAll())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles', filter: `id=eq.${session.user.id}` }, () => void loadAll())
+      .subscribe();
+    const poll = setInterval(() => {
+      if (document.visibilityState === 'visible') void loadAll();
+    }, 15000);
+    return () => {
+      clearInterval(poll);
+      void supabase.removeChannel(channel);
+    };
+  }, [loadAll, session.user.id]);
 
   const totals = metrics.reduce(
     (acc, r) => ({

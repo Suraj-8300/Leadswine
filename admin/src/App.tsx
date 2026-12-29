@@ -64,7 +64,20 @@ export default function App() {
   }, [session]);
 
   useEffect(() => {
-    if (session) void loadData();
+    if (!session) return;
+    void loadData();
+    const channel = supabase
+      .channel('admin-live')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'payment_orders' }, () => void loadData())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'approval_requests' }, () => void loadData())
+      .subscribe();
+    const poll = setInterval(() => {
+      if (document.visibilityState === 'visible') void loadData();
+    }, 15000);
+    return () => {
+      clearInterval(poll);
+      void supabase.removeChannel(channel);
+    };
   }, [session, loadData]);
 
   if (!session) {
