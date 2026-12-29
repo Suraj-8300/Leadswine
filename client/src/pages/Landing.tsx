@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { Session } from '@supabase/supabase-js';
 import { ShieldCheck, Zap, BarChart3, Download, Filter, Smartphone, ArrowRight } from 'lucide-react';
@@ -5,6 +6,18 @@ import { supabase, BASE_PRICE_INR } from '../lib/supabase';
 
 export default function Landing({ session }: { session: Session | null }) {
   const navigate = useNavigate();
+  const [priceInr, setPriceInr] = useState(BASE_PRICE_INR);
+
+  useEffect(() => {
+    supabase
+      .from('plans')
+      .select('price_inr')
+      .eq('id', 'starter_1d')
+      .maybeSingle()
+      .then(({ data }) => {
+        if (data?.price_inr != null) setPriceInr(data.price_inr);
+      });
+  }, []);
 
   const handleGoogleLogin = async () => {
     if (session) {
@@ -57,7 +70,7 @@ export default function Landing({ session }: { session: Session | null }) {
               href="#pricing"
               className="px-6 py-3 rounded-xl border border-slate-700 hover:bg-slate-900 font-semibold text-base"
             >
-              View Pricing (₹{BASE_PRICE_INR}/mo)
+              View Pricing (₹{priceInr}/mo)
             </a>
           </div>
         </section>
@@ -84,7 +97,7 @@ export default function Landing({ session }: { session: Session | null }) {
         <section id="pricing" className="max-w-lg mx-auto p-8 rounded-3xl bg-gradient-to-b from-slate-900 to-slate-900/50 border border-blue-500/40 text-center space-y-5">
           <div className="text-xs uppercase tracking-widest text-blue-400 font-semibold">Starter SaaS Plan</div>
           <div className="text-5xl font-extrabold">
-            ₹{BASE_PRICE_INR}<span className="text-lg text-slate-400 font-normal"> / month</span>
+            ₹{priceInr}<span className="text-lg text-slate-400 font-normal"> / month</span>
           </div>
           <ul className="text-sm text-slate-300 space-y-2 text-left max-w-xs mx-auto">
             <li>• 1 enrolled Chrome device (add more anytime)</li>

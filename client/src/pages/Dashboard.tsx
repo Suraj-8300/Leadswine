@@ -13,6 +13,11 @@ export default function Dashboard({ session }: { session: Session }) {
   const [leads, setLeads] = useState<any[]>([]);
   const [devices, setDevices] = useState<any[]>([]);
   const [orders, setOrders] = useState<any[]>([]);
+  const [starterPlan, setStarterPlan] = useState<{ price_inr: number; extra_device_price_inr: number; duration_days: number }>({
+    price_inr: BASE_PRICE_INR,
+    extra_device_price_inr: 500,
+    duration_days: 30,
+  });
   const [settingsText, setSettingsText] = useState('');
   const [settingsObj, setSettingsObj] = useState<any>({});
   const [showRawJson, setShowRawJson] = useState(false);
@@ -30,16 +35,18 @@ export default function Dashboard({ session }: { session: Session }) {
       const boot = await callFn('auth-bootstrap', { body: {} });
       setBootstrap(boot);
 
-      const [mRes, lRes, dRes, oRes] = await Promise.all([
+      const [mRes, lRes, dRes, oRes, pRes] = await Promise.all([
         supabase.from('daily_metrics').select('*').order('metric_date', { ascending: false }).limit(30),
         supabase.from('lead_events').select('*').order('occurred_at', { ascending: false }).limit(100),
         supabase.from('devices').select('*').order('enrolled_at', { ascending: false }),
         supabase.from('payment_orders').select('*').order('created_at', { ascending: false }).limit(20),
+        supabase.from('plans').select('price_inr, extra_device_price_inr, duration_days').eq('id', 'starter_1d').maybeSingle(),
       ]);
       setMetrics(mRes.data ?? []);
       setLeads(lRes.data ?? []);
       setDevices(dRes.data ?? []);
       setOrders(oRes.data ?? []);
+      if (pRes.data) setStarterPlan(pRes.data);
 
       if (boot.entitlement?.allowed || boot.entitlement?.state === 'pending_approval') {
         const sData = await callFn('settings-sync', { method: 'GET' }).catch(() => null);
@@ -244,7 +251,7 @@ export default function Dashboard({ session }: { session: Session }) {
                     onClick={() => setTab('billing')}
                     className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-sm font-semibold"
                   >
-                    Pay ₹{BASE_PRICE_INR} via UPI
+                    Pay ₹{starterPlan.price_inr} via UPI
                   </button>
                 )}
               </div>
@@ -529,7 +536,7 @@ export default function Dashboard({ session }: { session: Session }) {
           <div className="grid md:grid-cols-2 gap-6">
             <div className="p-6 rounded-2xl bg-slate-900 border border-slate-800 space-y-4">
               <h2 className="font-bold text-lg">Zero-Fee UPI Subscription</h2>
-              <p className="text-sm text-slate-400">Base plan: ₹{BASE_PRICE_INR}/month (1 device). Add extra devices at +₹500 each.</p>
+              <p className="text-sm text-slate-400">Base plan: ₹{starterPlan.price_inr}/{starterPlan.duration_days} days (1 device). Add extra devices at +₹{starterPlan.extra_device_price_inr} each.</p>
               <label className="block text-sm">
                 Extra Devices:
                 <input
@@ -541,7 +548,7 @@ export default function Dashboard({ session }: { session: Session }) {
                   className="ml-3 w-20 px-2 py-1 rounded bg-slate-950 border border-slate-700"
                 />
               </label>
-              <div className="text-2xl font-bold">Total: ₹{BASE_PRICE_INR + extraDevices * 500} / 30 days</div>
+              <div className="text-2xl font-bold">Total: ₹{starterPlan.price_inr + extraDevices * starterPlan.extra_device_price_inr} / {starterPlan.duration_days} days</div>
               <button
                 onClick={handleCreateOrder}
                 className="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 font-semibold"
