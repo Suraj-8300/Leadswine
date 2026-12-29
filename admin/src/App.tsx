@@ -3,7 +3,7 @@ import type { Session } from '@supabase/supabase-js';
 import { Shield, Users, CheckCircle2, CreditCard, Activity, ScrollText, LogOut, RefreshCw, Download, Tag } from 'lucide-react';
 import { supabase, adminAction } from './lib/supabase';
 
-type AdminTab = 'overview' | 'approvals' | 'payments' | 'customers' | 'leads' | 'plans' | 'audit';
+type AdminTab = 'overview' | 'approvals' | 'payments' | 'customers' | 'admins' | 'leads' | 'plans' | 'audit';
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
@@ -201,7 +201,8 @@ export default function App() {
             { id: 'overview', label: 'Overview', icon: Activity },
             { id: 'approvals', label: `Approvals (${metrics.pendingApprovals || 0})`, icon: CheckCircle2 },
             { id: 'payments', label: `Payments (${metrics.pendingPayments || 0})`, icon: CreditCard },
-            { id: 'customers', label: `Customers (${metrics.totalCustomers || 0})`, icon: Users },
+            { id: 'customers', label: `Customers (${customers.filter((c) => c.role === 'customer').length})`, icon: Users },
+            { id: 'admins', label: `Admins (${customers.filter((c) => c.role === 'admin').length})`, icon: Shield },
             { id: 'leads', label: 'Lead Activity', icon: Activity },
             { id: 'plans', label: 'Plans', icon: Tag },
             { id: 'audit', label: 'Audit Logs', icon: ScrollText },
@@ -326,7 +327,7 @@ export default function App() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800">
-                {customers.map((c) => {
+                {customers.filter((c) => c.role === 'customer').map((c) => {
                   const activeDev = (c.devices || []).filter((d: any) => d.status === 'active').length;
                   const latestSub = (c.subscriptions || [])[0];
                   return (
@@ -349,6 +350,38 @@ export default function App() {
                     </tr>
                   );
                 })}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {tab === 'admins' && (
+          <div className="rounded-2xl bg-slate-900 border border-slate-800 overflow-x-auto">
+            <table className="w-full text-sm text-left">
+              <thead className="bg-slate-800/60 text-xs uppercase text-slate-400">
+                <tr>
+                  <th className="p-3">Admin</th>
+                  <th className="p-3">Role</th>
+                  <th className="p-3">Status</th>
+                  <th className="p-3">Added</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800">
+                {customers.filter((c) => c.role === 'admin').map((a) => (
+                  <tr key={a.id}>
+                    <td className="p-3">
+                      {a.full_name || a.email}
+                      <div className="text-xs text-slate-400">{a.email}</div>
+                    </td>
+                    <td className="p-3">
+                      <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-xs font-semibold uppercase">Admin</span>
+                    </td>
+                    <td className="p-3">
+                      <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-xs uppercase">{a.account_status}</span>
+                    </td>
+                    <td className="p-3 text-xs text-slate-400">{new Date(a.created_at).toLocaleDateString()}</td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
