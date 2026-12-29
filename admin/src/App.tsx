@@ -41,21 +41,70 @@ export default function App() {
       }
       setIsAdmin(true);
 
-      const [ov, appRes, payRes, custRes, leadRes, planRes, audRes] = await Promise.all([
+      const [ov, appRes, payRes, profRes, sellerRes, subRes, devRes, leadRes, planRes, audRes] = await Promise.all([
         adminAction({ action: 'overview' }),
-        supabase.from('approval_requests').select('*, profiles:customer_id(email, full_name), seller_accounts:seller_account_id(seller_id, seller_name)').order('requested_at', { ascending: false }).limit(50),
-        supabase.from('payment_orders').select('*, profiles:customer_id(email, full_name)').order('created_at', { ascending: false }).limit(50),
-        supabase.from('profiles').select('*, seller_accounts(seller_id, seller_name, verification_status), subscriptions(status, expires_at, max_devices), devices(id, status)').eq('role', 'customer').order('created_at', { ascending: false }).limit(100),
-        supabase.from('lead_events').select('*, profiles:customer_id(email)').order('occurred_at', { ascending: false }).limit(100),
+        supabase.from('approval_requests').select('*').order('requested_at', { ascending: false }).limit(50),
+        supabase.from('payment_orders').select('*').order('created_at', { ascending: false }).limit(50),
+        supabase.from('profiles').select('*').order('created_at', { ascending: false }).limit(200),
+        supabase.from('seller_accounts').select('*'),
+        supabase.from('subscriptions').select('*').order('expires_at', { ascending: false }),
+        supabase.from('devices').select('*'),
+        supabase.from('lead_events').select('*').order('occurred_at', { ascending: false }).limit(100),
         supabase.from('plans').select('*').order('price_inr', { ascending: true }),
         supabase.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(100),
       ]);
 
+      const firstErr = [appRes, payRes, profRes, sellerRes, subRes, devRes, leadRes, planRes, audRes].find((r) => r.error)?.error;
+      if (firstErr) setError(firstErr.message);
+
+      const profilesById = new Map<string, any>();
+      for (const p of profRes.data ?? []) profilesById.set(p.id, p);
+
+      const sellersById = new Map<string, any>();
+      const sellersByCustomer = new Map<string, any[]>();
+      for (const s of sellerRes.data ?? []) {
+        sellersById.set(s.id, s);
+        const list = sellersByCustomer.get(s.customer_id) ?? [];
+        list.push(s);
+        sellersByCustomer.set(s.customer_id, list);
+      }
+
+      const subsByCustomer = new Map<string, any[]>();
+      for (const s of subRes.data ?? []) {
+        const list = subsByCustomer.get(s.customer_id) ?? [];
+        list.push(s);
+        subsByCustomer.set(s.customer_id, list);
+      }
+
+      const devsByCustomer = new Map<string, any[]>();
+      for (const d of devRes.data ?? []) {
+        const list = devsByCustomer.get(d.customer_id) ?? [];
+        list.push(d);
+        devsByCustomer.set(d.customer_id, list);
+      }
+
+      const hydratedCustomers = (profRes.data ?? []).map((p) => ({
+        ...p,
+        seller_accounts: sellersByCustomer.get(p.id) ?? [],
+        subscriptions: subsByCustomer.get(p.id) ?? [],
+        devices: devsByCustomer.get(p.id) ?? [],
+      }));
+
       setMetrics(ov.metrics || {});
-      setApprovals(appRes.data ?? []);
-      setPayments(payRes.data ?? []);
-      setCustomers(custRes.data ?? []);
-      setLeads(leadRes.data ?? []);
+      setApprovals((appRes.data ?? []).map((a) => ({
+        ...a,
+        profiles: profilesById.get(a.customer_id) ?? null,
+        seller_accounts: a.seller_account_id ? sellersById.get(a.seller_account_id) ?? null : null,
+      })));
+      setPayments((payRes.data ?? []).map((o) => ({
+        ...o,
+        profiles: profilesById.get(o.customer_id) ?? null,
+      })));
+      setCustomers(hydratedCustomers);
+      setLeads((leadRes.data ?? []).map((l) => ({
+        ...l,
+        profiles: profilesById.get(l.customer_id) ?? null,
+      })));
       setPlans(planRes.data ?? []);
       setAudits(audRes.data ?? []);
     } catch (e: any) {
