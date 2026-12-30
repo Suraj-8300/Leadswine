@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { Shield, Users, Activity, ScrollText, LogOut, RefreshCw, Download, ChevronDown, ChevronUp } from 'lucide-react';
+import { Shield, Users, Activity, ScrollText, LogOut, RefreshCw, Download, ChevronDown, ChevronRight } from 'lucide-react';
 import { supabase, adminAction } from './lib/supabase';
 
 type AdminTab = 'overview' | 'users' | 'admins' | 'leads' | 'audit';
@@ -75,14 +75,12 @@ export default function App() {
         devsByCustomer.set(d.customer_id, list);
       }
 
-      const hydratedUsers = (profRes.data ?? []).map((p) => ({
+      setUsers((profRes.data ?? []).map((p) => ({
         ...p,
         seller_accounts: sellersByCustomer.get(p.id) ?? [],
         subscriptions: subsByCustomer.get(p.id) ?? [],
         devices: devsByCustomer.get(p.id) ?? [],
-      }));
-
-      setUsers(hydratedUsers);
+      })));
       setLeads((leadRes.data ?? []).map((l) => ({
         ...l,
         profiles: profilesById.get(l.customer_id) ?? null,
@@ -112,18 +110,21 @@ export default function App() {
 
   if (!session) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-950 p-6">
-        <div className="max-w-sm w-full p-8 rounded-2xl bg-slate-900 border border-slate-800 text-center space-y-5">
-          <div className="w-12 h-12 mx-auto rounded-xl bg-amber-500/10 text-amber-400 flex items-center justify-center">
-            <Shield className="w-6 h-6" />
+      <div className="min-h-screen flex items-center justify-center bg-[#fafafa] p-6">
+        <div className="max-w-xs w-full space-y-6">
+          <div className="flex items-center gap-2.5">
+            <span className="w-7 h-7 rounded-md bg-zinc-950 text-white text-xs font-semibold flex items-center justify-center">lw</span>
+            <span className="font-semibold text-sm tracking-tight">LeadsWine Admin</span>
           </div>
-          <h1 className="text-xl font-bold">LeadsWine Admin Console</h1>
-          <p className="text-xs text-slate-400">Restricted access. Authorized admin Google accounts only.</p>
+          <div className="space-y-1.5">
+            <h1 className="text-xl font-semibold tracking-tight">Sign in</h1>
+            <p className="text-xs text-zinc-500">Restricted console for authorized admin accounts.</p>
+          </div>
           <button
             onClick={() => supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin } })}
-            className="w-full py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm"
+            className="w-full py-2.5 rounded-md bg-zinc-950 hover:bg-zinc-800 text-white font-medium text-sm transition"
           >
-            Sign in with Admin Google Account
+            Continue with Google
           </button>
         </div>
       </div>
@@ -132,12 +133,12 @@ export default function App() {
 
   if (isAdmin === false) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-950 p-6">
-        <div className="max-w-sm w-full p-8 rounded-2xl bg-red-950/30 border border-red-800/60 text-center space-y-4">
-          <h1 className="text-lg font-bold text-red-300">Access Denied</h1>
-          <p className="text-xs text-slate-300">{session.user.email} does not have admin privileges.</p>
-          <button onClick={() => supabase.auth.signOut()} className="px-4 py-2 rounded-lg bg-slate-800 text-xs font-semibold">
-            Sign Out
+      <div className="min-h-screen flex items-center justify-center bg-[#fafafa] p-6">
+        <div className="max-w-xs w-full space-y-4">
+          <h1 className="text-lg font-semibold tracking-tight">Access denied</h1>
+          <p className="text-xs text-zinc-500">{session.user.email} is not authorized to open this console.</p>
+          <button onClick={() => supabase.auth.signOut()} className="px-3.5 py-1.5 rounded-md border border-zinc-300 text-xs font-medium">
+            Sign out
           </button>
         </div>
       </div>
@@ -166,377 +167,385 @@ export default function App() {
   );
   const pausedUsers = regularUsers.filter((u) => u.account_status === 'suspended').length;
 
-  return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
-      <header className="border-b border-slate-800 bg-slate-900/60">
-        <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-amber-500 text-slate-950 flex items-center justify-center font-extrabold text-sm">LW</div>
-            <div>
-              <div className="font-bold leading-none">LeadsWine Admin</div>
-              <div className="text-xs text-slate-400">{session.user.email}</div>
-            </div>
-          </div>
-          <div className="flex gap-2">
-            <button onClick={loadData} className="p-2 rounded-lg border border-slate-700 hover:bg-slate-800" title="Refresh">
-              <RefreshCw className="w-4 h-4" />
-            </button>
-            <button onClick={() => supabase.auth.signOut()} className="px-3 py-2 rounded-lg border border-slate-700 hover:bg-slate-800 text-xs flex items-center gap-1.5">
-              <LogOut className="w-3.5 h-3.5" /> Sign Out
-            </button>
-          </div>
-        </div>
-      </header>
+  const navItems: { id: AdminTab; label: string; count?: number; icon: any }[] = [
+    { id: 'overview', label: 'Overview', icon: Activity },
+    { id: 'users', label: 'Users', count: regularUsers.length, icon: Users },
+    { id: 'admins', label: 'Admins', count: adminUsers.length, icon: Shield },
+    { id: 'leads', label: 'Activity', icon: Activity },
+    { id: 'audit', label: 'Audit log', icon: ScrollText },
+  ];
 
-      <div className="max-w-7xl mx-auto px-6 py-6 space-y-6">
-        <nav className="flex flex-wrap gap-2">
-          {[
-            { id: 'overview', label: 'Overview', icon: Activity },
-            { id: 'users', label: `Users (${regularUsers.length})`, icon: Users },
-            { id: 'admins', label: `Admins (${adminUsers.length})`, icon: Shield },
-            { id: 'leads', label: 'Lead Activity', icon: Activity },
-            { id: 'audit', label: 'Audit Logs', icon: ScrollText },
-          ].map(({ id, label, icon: Icon }) => (
+  const titles: Record<AdminTab, string> = {
+    overview: 'Overview',
+    users: 'Users',
+    admins: 'Admins',
+    leads: 'Lead activity',
+    audit: 'Audit log',
+  };
+
+  return (
+    <div className="min-h-screen bg-[#fafafa] text-zinc-950 flex flex-col md:flex-row">
+      {/* Sidebar */}
+      <aside className="md:w-56 shrink-0 bg-white border-b md:border-b-0 md:border-r border-zinc-200 flex flex-col">
+        <div className="px-4 h-14 flex items-center gap-2.5 border-b border-zinc-100">
+          <span className="w-6 h-6 rounded bg-zinc-950 text-white text-[11px] font-semibold flex items-center justify-center">lw</span>
+          <span className="font-semibold text-sm tracking-tight">Admin</span>
+        </div>
+
+        <nav className="p-2 flex md:flex-col gap-0.5 overflow-x-auto flex-1">
+          {navItems.map(({ id, label, count, icon: Icon }) => (
             <button
               key={id}
-              onClick={() => setTab(id as AdminTab)}
-              className={`px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 border transition ${
-                tab === id ? 'bg-slate-100 border-slate-100 text-slate-950' : 'bg-slate-900 border-slate-800 text-slate-300 hover:bg-slate-800'
+              onClick={() => setTab(id)}
+              className={`px-3 py-2 rounded-md text-[13px] font-medium flex items-center justify-between gap-2 transition whitespace-nowrap ${
+                tab === id ? 'bg-zinc-100 text-zinc-950' : 'text-zinc-500 hover:text-zinc-950 hover:bg-zinc-50'
               }`}
             >
-              <Icon className="w-4 h-4" /> {label}
+              <span className="flex items-center gap-2.5">
+                <Icon className="w-4 h-4 shrink-0" />
+                {label}
+              </span>
+              {count !== undefined && (
+                <span className="text-[11px] tabular-nums text-zinc-400">{count}</span>
+              )}
             </button>
           ))}
         </nav>
 
-        {notice && <div className="p-3 rounded-lg bg-slate-800/80 border border-slate-700 text-slate-200 text-sm">{notice}</div>}
-        {error && <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-red-300 text-sm">{error}</div>}
+        <div className="hidden md:block p-3 border-t border-zinc-100 space-y-2">
+          <div className="text-[11px] text-zinc-500 truncate px-2" title={session.user.email}>{session.user.email}</div>
+          <button
+            onClick={() => supabase.auth.signOut()}
+            className="w-full px-2 py-1.5 rounded-md text-xs text-zinc-500 hover:text-zinc-950 hover:bg-zinc-100 flex items-center gap-2 transition"
+          >
+            <LogOut className="w-3.5 h-3.5" /> Sign out
+          </button>
+        </div>
+      </aside>
 
-        {tab === 'overview' && (
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            {[
-              { label: 'Total Users', value: regularUsers.length },
-              { label: 'Active Devices', value: totalActiveDevices },
-              { label: 'Paused Users', value: pausedUsers },
-              { label: 'Synced Lead Events', value: leads.length },
-            ].map((k) => (
-              <div key={k.label} className="p-5 rounded-xl bg-slate-900 border border-slate-800">
-                <div className="text-2xl font-bold">{k.value}</div>
-                <div className="text-xs text-slate-400 mt-1">{k.label}</div>
-              </div>
-            ))}
+      {/* Main */}
+      <main className="flex-1 min-w-0">
+        <header className="h-14 px-6 border-b border-zinc-200 bg-white flex items-center justify-between">
+          <h1 className="text-sm font-semibold tracking-tight">{titles[tab]}</h1>
+          <div className="flex items-center gap-1">
+            <button onClick={loadData} className="p-1.5 rounded-md text-zinc-500 hover:text-zinc-950 hover:bg-zinc-100 transition" title="Refresh">
+              <RefreshCw className="w-4 h-4" />
+            </button>
+            <button onClick={() => supabase.auth.signOut()} className="md:hidden p-1.5 rounded-md text-zinc-500 hover:text-zinc-950" title="Sign out">
+              <LogOut className="w-4 h-4" />
+            </button>
           </div>
-        )}
+        </header>
 
-        {tab === 'users' && (
-          <div className="rounded-2xl bg-slate-900 border border-slate-800 overflow-hidden divide-y divide-slate-800">
-            <div className="grid grid-cols-12 px-4 py-3 bg-slate-800/50 text-xs uppercase text-slate-400 font-medium">
-              <div className="col-span-5">User</div>
-              <div className="col-span-2 hidden sm:block">Seller ID</div>
-              <div className="col-span-2">Status</div>
-              <div className="col-span-1 text-center">Devices</div>
-              <div className="col-span-2 text-right">Details</div>
+        <div className="max-w-5xl mx-auto px-6 py-8 space-y-6">
+          {notice && <div className="text-xs text-zinc-800 bg-zinc-100 border border-zinc-200 px-3.5 py-2.5 rounded-md">{notice}</div>}
+          {error && <div className="text-xs text-red-700 bg-red-50 border border-red-200 px-3.5 py-2.5 rounded-md">{error}</div>}
+
+          {tab === 'overview' && (
+            <div className="grid grid-cols-2 sm:grid-cols-4 border-y border-zinc-200 divide-y sm:divide-y-0 sm:divide-x divide-zinc-200 bg-white">
+              {[
+                { label: 'Users', value: regularUsers.length },
+                { label: 'Active devices', value: totalActiveDevices },
+                { label: 'Paused users', value: pausedUsers },
+                { label: 'Lead events', value: leads.length },
+              ].map((k) => (
+                <div key={k.label} className="px-5 py-5">
+                  <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">{k.label}</div>
+                  <div className="text-2xl font-semibold tracking-tight tabular-nums mt-1.5">{k.value}</div>
+                </div>
+              ))}
             </div>
+          )}
 
-            {regularUsers.length === 0 ? (
-              <div className="p-8 text-center text-sm text-slate-500">No users signed up yet.</div>
-            ) : regularUsers.map((u) => {
-              const allDevs: any[] = u.devices || [];
-              const activeDevs = allDevs.filter((d) => d.status === 'active').length;
-              const latestSub = (u.subscriptions || [])[0];
-              const maxDevs = latestSub?.max_devices ?? 3;
-              const isExpanded = expandedUserId === u.id;
-              const isPaused = u.account_status === 'suspended';
+          {tab === 'users' && (
+            <div className="bg-white border-y border-zinc-200">
+              <div className="grid grid-cols-12 px-3 py-2.5 border-b border-zinc-200 text-[11px] uppercase tracking-wider text-zinc-500 font-medium">
+                <div className="col-span-6 sm:col-span-5">User</div>
+                <div className="col-span-2 hidden sm:block">Seller ID</div>
+                <div className="col-span-3 sm:col-span-2">Status</div>
+                <div className="col-span-2 text-center">Devices</div>
+                <div className="col-span-1 text-right"></div>
+              </div>
 
-              return (
-                <div key={u.id} className="divide-y divide-slate-800/60">
-                  <div className="grid grid-cols-12 items-center px-4 py-3.5 text-sm hover:bg-slate-800/30 transition">
-                    <div className="col-span-5 min-w-0 pr-2">
-                      <div className="font-medium truncate">{u.full_name || u.email}</div>
-                      <div className="text-xs text-slate-400 truncate">{u.email}</div>
-                    </div>
-                    <div className="col-span-2 hidden sm:block font-mono text-xs text-slate-400">
-                      {u.seller_accounts?.[0]?.seller_id || '—'}
-                    </div>
-                    <div className="col-span-2">
-                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium ${
-                        isPaused
-                          ? 'bg-slate-800 text-slate-400 border border-slate-700'
-                          : 'bg-emerald-500/10 text-emerald-300 border border-emerald-500/20'
-                      }`}>
-                        {isPaused ? 'Paused' : 'Active'}
-                      </span>
-                    </div>
-                    <div className="col-span-1 text-center text-xs text-slate-300">
-                      {activeDevs}/{maxDevs}
-                    </div>
-                    <div className="col-span-2 flex justify-end">
-                      <button
-                        onClick={() => setExpandedUserId(isExpanded ? null : u.id)}
-                        className="px-2.5 py-1 rounded-md border border-slate-700/80 hover:bg-slate-800 text-xs text-slate-300 inline-flex items-center gap-1"
-                      >
-                        Manage {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-                      </button>
-                    </div>
-                  </div>
+              {regularUsers.length === 0 ? (
+                <div className="py-12 text-center text-xs text-zinc-500">No users signed up yet.</div>
+              ) : (
+                <div className="divide-y divide-zinc-100">
+                  {regularUsers.map((u) => {
+                    const allDevs: any[] = u.devices || [];
+                    const activeDevs = allDevs.filter((d) => d.status === 'active').length;
+                    const latestSub = (u.subscriptions || [])[0];
+                    const maxDevs = latestSub?.max_devices ?? 3;
+                    const isExpanded = expandedUserId === u.id;
+                    const isPaused = u.account_status === 'suspended';
 
-                  {isExpanded && (
-                    <div className="bg-slate-950/70 px-5 py-4 space-y-4">
-                      {/* Subtle account actions */}
-                      <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div className="text-xs text-slate-400">
-                          Joined {new Date(u.created_at).toLocaleDateString()} · Seller ID:{' '}
-                          <span className="font-mono text-slate-300">{u.seller_accounts?.[0]?.seller_id || 'not linked'}</span>
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                          <button
-                            onClick={() => {
-                              const cap = Number(window.prompt('Max devices for this user:', String(maxDevs)));
-                              if (cap > 0) void runAction({ action: 'subscription_action', customerId: u.id, subAction: 'update_max_devices', maxDevices: cap }, `Updated device limit to ${cap}`);
-                            }}
-                            className="px-2.5 py-1 rounded-md border border-slate-700 hover:bg-slate-800 text-xs text-slate-300"
-                          >
-                            Set limit ({maxDevs})
-                          </button>
-                          <button
-                            onClick={() => void runAction({ action: 'seller_reset', customerId: u.id }, 'Seller binding cleared')}
-                            className="px-2.5 py-1 rounded-md border border-slate-700 hover:bg-slate-800 text-xs text-slate-300"
-                          >
-                            Reset seller
-                          </button>
-                          <button
-                            onClick={() => void runAction(
-                              { action: 'subscription_action', customerId: u.id, subAction: isPaused ? 'reactivate' : 'suspend' },
-                              isPaused ? 'Account access restored' : 'Account access paused'
-                            )}
-                            className={`px-2.5 py-1 rounded-md border text-xs ${
-                              isPaused
-                                ? 'border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/10'
-                                : 'border-slate-700 text-slate-300 hover:bg-slate-800'
-                            }`}
-                          >
-                            {isPaused ? 'Restore access' : 'Pause access'}
-                          </button>
-                        </div>
-                      </div>
+                    return (
+                      <div key={u.id}>
+                        <button
+                          onClick={() => setExpandedUserId(isExpanded ? null : u.id)}
+                          className="w-full grid grid-cols-12 items-center px-3 py-3 text-sm text-left hover:bg-zinc-50 transition"
+                        >
+                          <div className="col-span-6 sm:col-span-5 min-w-0 pr-3">
+                            <div className="font-medium text-zinc-950 truncate">{u.full_name || u.email}</div>
+                            <div className="text-xs text-zinc-500 truncate">{u.email}</div>
+                          </div>
+                          <div className="col-span-2 hidden sm:block font-mono text-xs text-zinc-500">
+                            {u.seller_accounts?.[0]?.seller_id || '—'}
+                          </div>
+                          <div className="col-span-3 sm:col-span-2">
+                            <span className="inline-flex items-center gap-1.5 text-xs text-zinc-700">
+                              <span className={`w-1.5 h-1.5 rounded-full ${isPaused ? 'bg-zinc-400' : 'bg-emerald-500'}`} />
+                              {isPaused ? 'Paused' : 'Active'}
+                            </span>
+                          </div>
+                          <div className="col-span-2 text-center text-xs text-zinc-600 tabular-nums">
+                            {activeDevs} / {maxDevs}
+                          </div>
+                          <div className="col-span-1 flex justify-end text-zinc-400">
+                            {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                          </div>
+                        </button>
 
-                      {/* Subtle per-device controls */}
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between">
-                          <span className="text-[11px] uppercase tracking-wider text-slate-500 font-medium">
-                            Devices ({allDevs.length})
-                          </span>
-                          {activeDevs > 0 && (
-                            <button
-                              onClick={() => void runAction({ action: 'device_revoke', customerId: u.id, revokeAll: true }, 'Paused all devices for user')}
-                              className="text-[11px] text-slate-400 hover:text-slate-200 underline underline-offset-2"
-                            >
-                              Pause all
-                            </button>
-                          )}
-                        </div>
-
-                        {allDevs.length === 0 ? (
-                          <div className="text-xs text-slate-500 py-2">No browsers linked yet.</div>
-                        ) : (
-                          <div className="space-y-1.5">
-                            {allDevs.map((d) => {
-                              const devActive = d.status === 'active';
-                              return (
-                                <div
-                                  key={d.id}
-                                  className="flex items-center justify-between px-3 py-2 rounded-lg bg-slate-900 border border-slate-800/80 text-xs"
+                        {isExpanded && (
+                          <div className="bg-zinc-50/80 border-t border-zinc-100 px-5 py-4 space-y-4">
+                            <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
+                              <span className="text-zinc-500">
+                                Joined {new Date(u.created_at).toLocaleDateString()} · Seller{' '}
+                                <span className="font-mono text-zinc-700">{u.seller_accounts?.[0]?.seller_id || 'unlinked'}</span>
+                              </span>
+                              <div className="flex flex-wrap items-center gap-4">
+                                <button
+                                  onClick={() => {
+                                    const cap = Number(window.prompt('Max devices:', String(maxDevs)));
+                                    if (cap > 0) void runAction({ action: 'subscription_action', customerId: u.id, subAction: 'update_max_devices', maxDevices: cap }, `Limit updated to ${cap}`);
+                                  }}
+                                  className="text-zinc-600 hover:text-zinc-950 transition"
                                 >
-                                  <div className="flex items-center gap-3 min-w-0">
-                                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${devActive ? 'bg-emerald-400' : 'bg-slate-600'}`} />
-                                    <span className="text-slate-200 truncate">{d.device_label || 'Chrome'}</span>
-                                    {d.extension_version && <span className="text-slate-500">v{d.extension_version}</span>}
-                                    <span className="text-slate-500 hidden sm:inline">
-                                      · seen {new Date(d.last_seen_at).toLocaleString()}
-                                    </span>
-                                  </div>
+                                  Limit ({maxDevs})
+                                </button>
+                                <button
+                                  onClick={() => void runAction({ action: 'seller_reset', customerId: u.id }, 'Seller binding cleared')}
+                                  className="text-zinc-600 hover:text-zinc-950 transition"
+                                >
+                                  Reset seller
+                                </button>
+                                <button
+                                  onClick={() => void runAction(
+                                    { action: 'subscription_action', customerId: u.id, subAction: isPaused ? 'reactivate' : 'suspend' },
+                                    isPaused ? 'Access restored' : 'Access paused'
+                                  )}
+                                  className={isPaused ? 'text-emerald-700 hover:text-emerald-900 font-medium' : 'text-zinc-600 hover:text-red-700 transition'}
+                                >
+                                  {isPaused ? 'Restore access' : 'Pause access'}
+                                </button>
+                              </div>
+                            </div>
+
+                            <div className="space-y-1.5 pt-2 border-t border-zinc-200/70">
+                              <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-zinc-500">
+                                <span>Linked browsers</span>
+                                {activeDevs > 0 && (
                                   <button
-                                    onClick={() => void runAction(
-                                      { action: devActive ? 'device_revoke' : 'device_restore', deviceId: d.id },
-                                      devActive ? 'Device paused' : 'Device restored'
-                                    )}
-                                    className="px-2.5 py-0.5 rounded border border-slate-700 hover:bg-slate-800 text-slate-300 shrink-0 ml-2"
+                                    onClick={() => void runAction({ action: 'device_revoke', customerId: u.id, revokeAll: true }, 'Paused all devices')}
+                                    className="normal-case tracking-normal text-zinc-500 hover:text-zinc-950 underline underline-offset-2"
                                   >
-                                    {devActive ? 'Pause' : 'Restore'}
+                                    Pause all
                                   </button>
+                                )}
+                              </div>
+                              {allDevs.length === 0 ? (
+                                <div className="text-xs text-zinc-500 py-1.5">No browsers connected yet.</div>
+                              ) : (
+                                <div className="divide-y divide-zinc-200/70">
+                                  {allDevs.map((d) => {
+                                    const devActive = d.status === 'active';
+                                    return (
+                                      <div key={d.id} className="flex items-center justify-between py-2 text-xs">
+                                        <div className="flex items-center gap-2.5 min-w-0">
+                                          <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${devActive ? 'bg-emerald-500' : 'bg-zinc-400'}`} />
+                                          <span className="text-zinc-900 truncate">{d.device_label || 'Chrome'}</span>
+                                          {d.extension_version && <span className="font-mono text-zinc-400">v{d.extension_version}</span>}
+                                          <span className="text-zinc-400 hidden sm:inline tabular-nums">{new Date(d.last_seen_at).toLocaleString()}</span>
+                                        </div>
+                                        <button
+                                          onClick={() => void runAction(
+                                            { action: devActive ? 'device_revoke' : 'device_restore', deviceId: d.id },
+                                            devActive ? 'Device paused' : 'Device restored'
+                                          )}
+                                          className="text-zinc-600 hover:text-zinc-950 font-medium shrink-0 ml-3"
+                                        >
+                                          {devActive ? 'Pause' : 'Restore'}
+                                        </button>
+                                      </div>
+                                    );
+                                  })}
                                 </div>
-                              );
-                            })}
+                              )}
+                            </div>
                           </div>
                         )}
                       </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {tab === 'admins' && (
-          <div className="space-y-4">
-            <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 flex flex-wrap items-center gap-3">
-              <div className="flex-1 min-w-[220px]">
-                <div className="font-semibold text-sm">Add New Admin</div>
-                <div className="text-xs text-slate-400">Any admin can add or remove regular admins. Permanent superadmin cannot be removed.</div>
-              </div>
-              <input
-                type="email"
-                value={newAdminEmail}
-                onChange={(e) => setNewAdminEmail(e.target.value)}
-                placeholder="email@gmail.com"
-                className="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-slate-100 min-w-[220px]"
-              />
-              <button
-                onClick={async () => {
-                  const email = newAdminEmail.trim().toLowerCase();
-                  if (!email) return;
-                  await runAction({ action: 'admin_promote', email }, `Promoted ${email} to Admin`);
-                  setNewAdminEmail('');
-                }}
-                className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-bold"
-              >
-                Make Admin
-              </button>
-            </div>
-
-            <div className="rounded-2xl bg-slate-900 border border-slate-800 overflow-x-auto">
-              <table className="w-full text-sm text-left">
-                <thead className="bg-slate-800/60 text-xs uppercase text-slate-400">
-                  <tr>
-                    <th className="p-3">Admin</th>
-                    <th className="p-3">Role</th>
-                    <th className="p-3">Status</th>
-                    <th className="p-3">Added</th>
-                    <th className="p-3">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-800">
-                  {adminUsers.map((a) => {
-                    const isSuper = a.role === 'superadmin' || a.email?.toLowerCase() === 'surajdhere0000@gmail.com';
-                    return (
-                      <tr key={a.id}>
-                        <td className="p-3">
-                          {a.full_name || a.email}
-                          <div className="text-xs text-slate-400">{a.email}</div>
-                        </td>
-                        <td className="p-3">
-                          <span className={`px-2 py-0.5 rounded text-xs font-semibold uppercase ${
-                            isSuper
-                              ? 'bg-amber-400/20 text-amber-300 border border-amber-400/40'
-                              : 'bg-blue-500/20 text-blue-300'
-                          }`}>
-                            {isSuper ? 'Superadmin' : 'Admin'}
-                          </span>
-                        </td>
-                        <td className="p-3">
-                          <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-xs uppercase">{a.account_status}</span>
-                        </td>
-                        <td className="p-3 text-xs text-slate-400">{new Date(a.created_at).toLocaleDateString()}</td>
-                        <td className="p-3">
-                          {isSuper ? (
-                            <span className="text-xs text-amber-300/80 font-medium">Permanent</span>
-                          ) : (
-                            <button
-                              onClick={() => {
-                                if (window.confirm(`Remove admin access for ${a.email}?`)) {
-                                  void runAction({ action: 'admin_demote', targetId: a.id }, `Removed admin access for ${a.email}`);
-                                }
-                              }}
-                              className="px-2.5 py-1 rounded border border-slate-700 hover:bg-slate-800 text-xs text-slate-300"
-                            >
-                              Remove
-                            </button>
-                          )}
-                        </td>
-                      </tr>
                     );
                   })}
-                </tbody>
-              </table>
+                </div>
+              )}
             </div>
-          </div>
-        )}
+          )}
 
-        {tab === 'leads' && (
-          <div className="space-y-3">
-            <div className="flex justify-end">
-              <button
-                onClick={() => {
-                  const header = ['occurred_at', 'email', 'lead_ref', 'product', 'country', 'event_type', 'result_reason'];
-                  const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-                  const rows = leads.map((l) => [l.occurred_at, l.profiles?.email, l.lead_ref, l.product, l.country, l.event_type, l.result_reason].map(esc).join(','));
-                  const blob = new Blob([[header.join(','), ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' });
-                  const url = URL.createObjectURL(blob);
-                  const a = document.createElement('a');
-                  a.href = url;
-                  a.download = `leadswine-admin-leads-${new Date().toISOString().slice(0, 10)}.csv`;
-                  a.click();
-                  URL.revokeObjectURL(url);
-                }}
-                disabled={leads.length === 0}
-                className="px-3 py-1.5 rounded-lg border border-slate-700 hover:bg-slate-800 disabled:opacity-40 text-xs font-semibold flex items-center gap-1.5"
-              >
-                <Download className="w-3.5 h-3.5" /> Export CSV
-              </button>
+          {tab === 'admins' && (
+            <div className="space-y-6">
+              <div className="flex flex-wrap items-center gap-2 pb-5 border-b border-zinc-200">
+                <input
+                  type="email"
+                  value={newAdminEmail}
+                  onChange={(e) => setNewAdminEmail(e.target.value)}
+                  placeholder="user@gmail.com"
+                  className="px-3 py-1.5 rounded-md bg-white border border-zinc-300 text-sm text-zinc-950 min-w-[240px]"
+                />
+                <button
+                  onClick={async () => {
+                    const email = newAdminEmail.trim().toLowerCase();
+                    if (!email) return;
+                    await runAction({ action: 'admin_promote', email }, `Added ${email} as admin`);
+                    setNewAdminEmail('');
+                  }}
+                  className="px-3.5 py-1.5 rounded-md bg-zinc-950 hover:bg-zinc-800 text-white text-xs font-medium"
+                >
+                  Add admin
+                </button>
+                <span className="text-xs text-zinc-500 ml-1">Must have signed in once with Google.</span>
+              </div>
+
+              <div className="bg-white border-y border-zinc-200 overflow-x-auto">
+                <table className="w-full text-sm text-left">
+                  <thead className="border-b border-zinc-200 text-[11px] uppercase tracking-wider text-zinc-500">
+                    <tr>
+                      <th className="py-2.5 pr-4 pl-2 font-medium">Admin</th>
+                      <th className="py-2.5 px-4 font-medium">Role</th>
+                      <th className="py-2.5 px-4 font-medium">Added</th>
+                      <th className="py-2.5 pl-4 pr-2 font-medium text-right"></th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-100">
+                    {adminUsers.map((a) => {
+                      const isSuper = a.role === 'superadmin' || a.email?.toLowerCase() === 'surajdhere0000@gmail.com';
+                      return (
+                        <tr key={a.id}>
+                          <td className="py-3 pr-4 pl-2">
+                            <div className="font-medium text-zinc-950">{a.full_name || a.email}</div>
+                            <div className="text-xs text-zinc-500">{a.email}</div>
+                          </td>
+                          <td className="py-3 px-4">
+                            <span className={`text-xs font-medium ${isSuper ? 'text-amber-700' : 'text-zinc-600'}`}>
+                              {isSuper ? 'Superadmin' : 'Admin'}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4 text-xs text-zinc-500 tabular-nums">{new Date(a.created_at).toLocaleDateString()}</td>
+                          <td className="py-3 pl-4 pr-2 text-right text-xs">
+                            {isSuper ? (
+                              <span className="text-zinc-400">Permanent</span>
+                            ) : (
+                              <button
+                                onClick={() => {
+                                  if (window.confirm(`Remove admin access for ${a.email}?`)) {
+                                    void runAction({ action: 'admin_demote', targetId: a.id }, `Removed admin access for ${a.email}`);
+                                  }
+                                }}
+                                className="text-zinc-500 hover:text-red-700 transition font-medium"
+                              >
+                                Remove
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </div>
-            <div className="rounded-2xl bg-slate-900 border border-slate-800 overflow-x-auto">
+          )}
+
+          {tab === 'leads' && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <p className="text-xs text-zinc-500">Latest {leads.length} events across all users</p>
+                <button
+                  onClick={() => {
+                    const header = ['occurred_at', 'email', 'lead_ref', 'product', 'country', 'event_type', 'result_reason'];
+                    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+                    const rows = leads.map((l) => [l.occurred_at, l.profiles?.email, l.lead_ref, l.product, l.country, l.event_type, l.result_reason].map(esc).join(','));
+                    const blob = new Blob([[header.join(','), ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `leadswine-admin-leads-${new Date().toISOString().slice(0, 10)}.csv`;
+                    a.click();
+                    URL.revokeObjectURL(url);
+                  }}
+                  disabled={leads.length === 0}
+                  className="px-3 py-1.5 rounded-md border border-zinc-300 hover:border-zinc-400 disabled:opacity-40 text-xs font-medium inline-flex items-center gap-1.5"
+                >
+                  <Download className="w-3.5 h-3.5" /> Export CSV
+                </button>
+              </div>
+              <div className="bg-white border-y border-zinc-200 overflow-x-auto">
+                <table className="w-full text-sm text-left">
+                  <thead className="border-b border-zinc-200 text-[11px] uppercase tracking-wider text-zinc-500">
+                    <tr>
+                      <th className="py-2.5 pr-4 pl-2 font-medium">Time</th>
+                      <th className="py-2.5 px-4 font-medium">User</th>
+                      <th className="py-2.5 px-4 font-medium">Product</th>
+                      <th className="py-2.5 px-4 font-medium">Event</th>
+                      <th className="py-2.5 pl-4 pr-2 font-medium">Reason</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-100">
+                    {leads.length === 0 ? (
+                      <tr><td colSpan={5} className="py-10 text-center text-xs text-zinc-500">No lead events synced yet.</td></tr>
+                    ) : leads.map((l) => (
+                      <tr key={l.id} className="hover:bg-zinc-50/70">
+                        <td className="py-2.5 pr-4 pl-2 text-xs text-zinc-500 whitespace-nowrap tabular-nums">{new Date(l.occurred_at).toLocaleString()}</td>
+                        <td className="py-2.5 px-4 text-xs text-zinc-600">{l.profiles?.email}</td>
+                        <td className="py-2.5 px-4 text-zinc-900">{l.product || l.lead_ref}</td>
+                        <td className="py-2.5 px-4"><span className="text-xs font-mono text-zinc-700">{l.event_type}</span></td>
+                        <td className="py-2.5 pl-4 pr-2 text-xs text-zinc-500">{l.result_reason || '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {tab === 'audit' && (
+            <div className="bg-white border-y border-zinc-200 overflow-x-auto">
               <table className="w-full text-sm text-left">
-                <thead className="bg-slate-800/60 text-xs uppercase text-slate-400">
+                <thead className="border-b border-zinc-200 text-[11px] uppercase tracking-wider text-zinc-500">
                   <tr>
-                    <th className="p-3">Time</th>
-                    <th className="p-3">User</th>
-                    <th className="p-3">Product</th>
-                    <th className="p-3">Event</th>
-                    <th className="p-3">Reason</th>
+                    <th className="py-2.5 pr-4 pl-2 font-medium">Time</th>
+                    <th className="py-2.5 px-4 font-medium">Actor</th>
+                    <th className="py-2.5 px-4 font-medium">Action</th>
+                    <th className="py-2.5 pl-4 pr-2 font-medium">Target</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800">
-                  {leads.map((l) => (
-                    <tr key={l.id}>
-                      <td className="p-3 text-xs text-slate-400 whitespace-nowrap">{new Date(l.occurred_at).toLocaleString()}</td>
-                      <td className="p-3 text-xs">{l.profiles?.email}</td>
-                      <td className="p-3">{l.product || l.lead_ref}</td>
-                      <td className="p-3"><span className="px-2 py-0.5 rounded bg-slate-800 text-xs">{l.event_type}</span></td>
-                      <td className="p-3 text-xs text-slate-400">{l.result_reason || '-'}</td>
+                <tbody className="divide-y divide-zinc-100">
+                  {audits.length === 0 ? (
+                    <tr><td colSpan={4} className="py-10 text-center text-xs text-zinc-500">No audit entries yet.</td></tr>
+                  ) : audits.map((a) => (
+                    <tr key={a.id} className="hover:bg-zinc-50/70">
+                      <td className="py-2.5 pr-4 pl-2 text-xs text-zinc-500 whitespace-nowrap tabular-nums">{new Date(a.created_at).toLocaleString()}</td>
+                      <td className="py-2.5 px-4 text-xs text-zinc-600">{a.actor_email}</td>
+                      <td className="py-2.5 px-4 font-mono text-xs text-zinc-900">{a.action}</td>
+                      <td className="py-2.5 pl-4 pr-2 text-xs font-mono text-zinc-500">{a.target_type}:{a.target_id}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          </div>
-        )}
-
-        {tab === 'audit' && (
-          <div className="rounded-2xl bg-slate-900 border border-slate-800 overflow-x-auto">
-            <table className="w-full text-sm text-left">
-              <thead className="bg-slate-800/60 text-xs uppercase text-slate-400">
-                <tr>
-                  <th className="p-3">Time</th>
-                  <th className="p-3">Actor</th>
-                  <th className="p-3">Action</th>
-                  <th className="p-3">Target</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800">
-                {audits.map((a) => (
-                  <tr key={a.id}>
-                    <td className="p-3 text-xs text-slate-400 whitespace-nowrap">{new Date(a.created_at).toLocaleString()}</td>
-                    <td className="p-3 text-xs">{a.actor_email}</td>
-                    <td className="p-3 font-mono text-xs">{a.action}</td>
-                    <td className="p-3 text-xs text-slate-400">{a.target_type}:{a.target_id}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+          )}
+        </div>
+      </main>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import type { Session } from '@supabase/supabase-js';
-import { ShieldCheck, Zap, BarChart3, Download, Filter, Laptop, ArrowRight } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Check } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 
 export default function Landing({ session }: { session: Session | null }) {
@@ -18,83 +18,170 @@ export default function Landing({ session }: { session: Session | null }) {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
-      <header className="max-w-6xl mx-auto px-6 py-5 flex items-center justify-between border-b border-slate-800/80">
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center font-bold text-white">lw</div>
-          <div>
-            <div className="font-bold tracking-tight text-lg leading-none">LeadsWine</div>
-            <div className="text-[11px] text-slate-400">IndiaMART Lead Automation</div>
+    <div className="min-h-screen bg-[#fcfcfb] text-zinc-950">
+      {/* Top bar */}
+      <header className="border-b border-zinc-200/80">
+        <div className="max-w-5xl mx-auto px-6 h-16 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <span className="w-7 h-7 rounded-md bg-zinc-950 text-white text-xs font-semibold flex items-center justify-center tracking-tight">
+              lw
+            </span>
+            <span className="font-semibold text-[15px] tracking-tight">LeadsWine</span>
+          </div>
+          <nav className="flex items-center gap-6 text-sm">
+            <a href="#workflow" className="text-zinc-500 hover:text-zinc-950 transition hidden sm:inline">
+              How it works
+            </a>
+            <a href="#install" className="text-zinc-500 hover:text-zinc-950 transition hidden sm:inline">
+              Install
+            </a>
+            <button
+              onClick={handleGoogleLogin}
+              className="px-3.5 py-1.5 rounded-md bg-zinc-950 hover:bg-zinc-800 text-white text-sm font-medium transition inline-flex items-center gap-1.5"
+            >
+              {session ? 'Open workspace' : 'Sign in'}
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </nav>
+        </div>
+      </header>
+
+      {/* Hero */}
+      <section className="max-w-5xl mx-auto px-6 pt-20 pb-16">
+        <div className="max-w-2xl space-y-6">
+          <p className="text-xs font-medium uppercase tracking-[0.14em] text-emerald-800">
+            Chrome Extension · Free Access
+          </p>
+          <h1 className="text-4xl sm:text-[54px] font-semibold tracking-[-0.035em] leading-[1.05] text-zinc-950">
+            Catch the right IndiaMART leads before anyone else does.
+          </h1>
+          <p className="text-[17px] leading-relaxed text-zinc-600 max-w-xl">
+            LeadsWine monitors your seller feed locally inside Chrome, matches up to 1,000 product rules, and contacts qualifying buyers automatically — with remote filters and live activity synced to your web workspace.
+          </p>
+          <div className="flex flex-wrap items-center gap-3 pt-2">
+            <button
+              onClick={handleGoogleLogin}
+              className="px-5 py-2.5 rounded-md bg-emerald-900 hover:bg-emerald-800 text-white text-sm font-medium transition inline-flex items-center gap-2"
+            >
+              {session ? 'Go to dashboard' : 'Continue with Google'}
+              <ArrowRight className="w-4 h-4" />
+            </button>
+            <a
+              href="#install"
+              className="px-5 py-2.5 rounded-md border border-zinc-300 hover:border-zinc-400 text-zinc-800 text-sm font-medium transition inline-flex items-center gap-1.5"
+            >
+              Install guide
+              <ArrowUpRight className="w-3.5 h-3.5 text-zinc-500" />
+            </a>
+          </div>
+        </div>
+
+        {/* Hairline summary strip — no boxes */}
+        <div className="mt-16 pt-8 border-t border-zinc-200 grid grid-cols-2 sm:grid-cols-4 gap-8">
+          {[
+            { value: '0 ms', label: 'Local capture latency' },
+            { value: '1,000', label: 'Product keyword rules' },
+            { value: '2 modes', label: 'Seller API & button click' },
+            { value: 'Free', label: 'No subscription required' },
+          ].map((item) => (
+            <div key={item.label}>
+              <div className="text-2xl font-semibold tracking-tight tabular-nums text-zinc-950">{item.value}</div>
+              <div className="text-xs text-zinc-500 mt-1">{item.label}</div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Hairline-divided capability rows */}
+      <section id="workflow" className="max-w-5xl mx-auto px-6 py-16 border-t border-zinc-200">
+        <div className="grid md:grid-cols-12 gap-10">
+          <div className="md:col-span-4">
+            <h2 className="text-2xl font-semibold tracking-tight text-zinc-950">Built for speed, not bloat.</h2>
+            <p className="text-sm text-zinc-500 mt-2 leading-relaxed">
+              Capture and matching stay inside Chrome so your lead response never waits on a remote server.
+            </p>
+          </div>
+          <div className="md:col-span-8 divide-y divide-zinc-200 border-t border-zinc-200 md:border-t-0">
+            {[
+              {
+                title: 'Rule-based filtering',
+                desc: 'Filter by product keywords, minimum quantities, countries, exclusions, and buyer history — directly from the web dashboard.',
+              },
+              {
+                title: 'Automated outreach with guardrails',
+                desc: 'Contact matching leads via Seller API or Contact Now buttons with daily caps, weekly caps, and custom delays.',
+              },
+              {
+                title: 'Live activity ledger',
+                desc: 'Every captured, matched, rejected, and confirmed contact event syncs quietly in the background with one-click CSV export.',
+              },
+              {
+                title: 'No license keys to juggle',
+                desc: 'Sign in with Google and link your browser using a short-lived 6-character pairing code from your Devices tab.',
+              },
+            ].map((row) => (
+              <div key={row.title} className="py-5 first:pt-0 grid sm:grid-cols-12 gap-2">
+                <div className="sm:col-span-5 text-sm font-medium text-zinc-950">{row.title}</div>
+                <div className="sm:col-span-7 text-sm text-zinc-600 leading-relaxed">{row.desc}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Install steps */}
+      <section id="install" className="max-w-5xl mx-auto px-6 py-16 border-t border-zinc-200">
+        <div className="grid md:grid-cols-12 gap-10">
+          <div className="md:col-span-4">
+            <h2 className="text-2xl font-semibold tracking-tight text-zinc-950">Install in a minute.</h2>
+            <p className="text-sm text-zinc-500 mt-2 leading-relaxed">
+              No Chrome Web Store required — download the packaged build straight from your workspace.
+            </p>
+          </div>
+          <ol className="md:col-span-8 space-y-5">
+            {[
+              ['Sign in with Google', 'Open your LeadsWine workspace to unlock the download link.'],
+              ['Download & unzip', 'Save leadswine-v1.5.0.zip from your dashboard and extract it.'],
+              ['Load in Chrome', 'Visit chrome://extensions, turn on Developer mode, and select Load unpacked.'],
+              ['Pair your browser', 'Generate a 6-character code under Devices & Pairing and paste it into the popup.'],
+            ].map(([title, desc], idx) => (
+              <li key={title} className="flex items-start gap-4">
+                <span className="w-6 h-6 rounded-full bg-zinc-100 border border-zinc-300 text-xs font-mono text-zinc-700 flex items-center justify-center shrink-0 mt-0.5">
+                  {idx + 1}
+                </span>
+                <div>
+                  <div className="text-sm font-medium text-zinc-950">{title}</div>
+                  <div className="text-sm text-zinc-600 mt-0.5">{desc}</div>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
+      {/* Simple bottom CTA */}
+      <section className="max-w-5xl mx-auto px-6 py-14 border-t border-zinc-200 flex flex-wrap items-center justify-between gap-6">
+        <div className="space-y-1">
+          <div className="text-lg font-semibold tracking-tight">Ready to connect your seller account?</div>
+          <div className="text-sm text-zinc-500 inline-flex items-center gap-4">
+            <span className="inline-flex items-center gap-1"><Check className="w-3.5 h-3.5 text-emerald-700" /> Free to use</span>
+            <span className="inline-flex items-center gap-1"><Check className="w-3.5 h-3.5 text-emerald-700" /> Chrome 120+</span>
           </div>
         </div>
         <button
           onClick={handleGoogleLogin}
-          className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-sm font-semibold transition flex items-center gap-2"
+          className="px-5 py-2.5 rounded-md bg-zinc-950 hover:bg-zinc-800 text-white text-sm font-medium transition inline-flex items-center gap-2"
         >
-          {session ? 'Open Dashboard' : 'Continue with Google'} <ArrowRight className="w-4 h-4" />
+          {session ? 'Open workspace' : 'Continue with Google'}
+          <ArrowRight className="w-4 h-4" />
         </button>
-      </header>
+      </section>
 
-      <main className="max-w-6xl mx-auto px-6 py-16 space-y-20">
-        <section className="text-center max-w-3xl mx-auto space-y-6">
-          <span className="inline-block px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-medium">
-            Free to Use · Direct Chrome Extension Download
-          </span>
-          <h1 className="text-4xl md:text-6xl font-extrabold tracking-tight leading-tight">
-            Capture IndiaMART Leads &amp; Contact Them <span className="text-blue-400">Automatically</span>
-          </h1>
-          <p className="text-slate-400 text-lg">
-            Filter up to 1,000 products, enforce buyer quality rules, manage filters from your web dashboard, and track every captured, matched, and contacted lead in real time — completely free.
-          </p>
-          <div className="flex flex-wrap justify-center gap-4 pt-2">
-            <button
-              onClick={handleGoogleLogin}
-              className="px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 font-semibold text-base flex items-center gap-2"
-            >
-              Get Started Free <ArrowRight className="w-4 h-4" />
-            </button>
-            <a
-              href="#install"
-              className="px-6 py-3 rounded-xl border border-slate-700 hover:bg-slate-900 font-semibold text-base"
-            >
-              How to Install
-            </a>
-          </div>
-        </section>
-
-        <section className="grid md:grid-cols-3 gap-6">
-          {[
-            { icon: Zap, title: 'Instant Auto-Contact', desc: 'Contact matching IndiaMART buy leads via Seller API or Contact Now button with daily/weekly limits.' },
-            { icon: Filter, title: 'Remote Filter Control', desc: 'Update up to 1,000 product keywords, countries, buyer quality rules, and schedules right from the website.' },
-            { icon: BarChart3, title: 'Live Lead Analytics', desc: 'See captured, matched, rejected, and confirmed contacted counts across every day — synced from Chrome.' },
-            { icon: ShieldCheck, title: 'Google Account Sign-In', desc: 'No license keys or passwords to remember. Sign in with Google and link your browser in seconds.' },
-            { icon: Laptop, title: 'Easy Device Pairing', desc: 'Connect your Chrome extension with a one-time 6-character pairing code from your dashboard.' },
-            { icon: Download, title: '60-Second Install', desc: 'Download the latest extension zip directly from your dashboard and load it in Chrome Developer mode.' },
-          ].map(({ icon: Icon, title, desc }) => (
-            <div key={title} className="p-6 rounded-2xl bg-slate-900/70 border border-slate-800 space-y-3">
-              <div className="w-10 h-10 rounded-lg bg-blue-500/10 text-blue-400 flex items-center justify-center">
-                <Icon className="w-5 h-5" />
-              </div>
-              <h3 className="font-semibold text-lg">{title}</h3>
-              <p className="text-sm text-slate-400 leading-relaxed">{desc}</p>
-            </div>
-          ))}
-        </section>
-
-        <section id="install" className="max-w-3xl mx-auto p-6 rounded-2xl bg-slate-900/40 border border-slate-800 space-y-3">
-          <h2 className="font-bold text-xl">How to Install (60 Seconds)</h2>
-          <ol className="text-sm text-slate-300 space-y-2 list-decimal list-inside">
-            <li>Sign in with Google on this website.</li>
-            <li>Download the latest <code>leadswine.zip</code> from your dashboard &amp; unzip it.</li>
-            <li>Open <code>chrome://extensions</code> in Chrome and turn on <strong>Developer mode</strong>.</li>
-            <li>Click <strong>Load unpacked</strong> and select the unzipped folder.</li>
-            <li>Generate a 6-digit pairing code in <strong>Devices &amp; Pairing</strong> and paste it into the extension popup.</li>
-          </ol>
-        </section>
-      </main>
-
-      <footer className="border-t border-slate-800/80 py-8 text-center text-xs text-slate-500">
-        © {new Date().getFullYear()} LeadsWine. Free for everyone.
+      <footer className="border-t border-zinc-200 py-8">
+        <div className="max-w-5xl mx-auto px-6 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500">
+          <span>LeadsWine</span>
+          <span>© {new Date().getFullYear()}</span>
+        </div>
       </footer>
     </div>
   );
