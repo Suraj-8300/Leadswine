@@ -117,7 +117,7 @@ export default function Landing({ session }: { session: Session | null }) {
               },
               {
                 title: 'No license keys to juggle',
-                desc: 'Sign in with Google and link your browser using a short-lived 6-character pairing code from your account page.',
+                desc: 'Sign in directly with Google inside the extension — no pairing codes or license keys.',
               },
             ].map((row) => (
               <div key={row.title} className="py-5 first:pt-0 grid sm:grid-cols-12 gap-2">
@@ -143,7 +143,7 @@ export default function Landing({ session }: { session: Session | null }) {
               ['Sign in with Google', 'Open your LeadsWine workspace to unlock the download link.'],
               ['Download & unzip', 'Save leadswine-v1.5.0.zip from your dashboard and extract it.'],
               ['Load in Chrome', 'Visit chrome://extensions, turn on Developer mode, and select Load unpacked.'],
-              ['Pair your browser', 'Sign in with Google inside the extension popup — or generate a 6-character code under Link your browser.'],
+              ['Sign in with Google', 'Open the LeadsWine popup and click Continue with Google to unlock instantly.'],
             ].map(([title, desc], idx) => (
               <li key={title} className="flex items-start gap-4">
                 <span className="w-6 h-6 rounded-full bg-zinc-100 border border-zinc-300 text-xs font-mono text-zinc-700 flex items-center justify-center shrink-0 mt-0.5">
