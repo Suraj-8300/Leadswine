@@ -56,7 +56,7 @@ export default function Landing({ session }: { session: Session | null }) {
             Catch the right IndiaMART leads before anyone else does.
           </h1>
           <p className="text-[17px] leading-relaxed text-zinc-600 max-w-xl">
-            LeadsWine monitors your seller feed locally inside Chrome, matches up to 1,000 product rules, and contacts qualifying buyers automatically — with remote filters and live activity synced to your web workspace.
+            LeadsWine runs completely inside Chrome — monitor your seller feed locally, match up to 1,000 product rules, and contact qualifying buyers automatically from the extension&apos;s own workspace.
           </p>
           <div className="flex flex-wrap items-center gap-3 pt-2">
             <button
