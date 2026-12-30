@@ -38,7 +38,7 @@ export interface EntitlementResult {
 
 const LEASE_TTL_SECONDS = 60 * 60; // 1 hour short-lived lease
 const FREE_ACCESS_MODE = true; // Free for all signed-in users; admin can still suspend users or revoke devices
-const DEFAULT_FREE_MAX_DEVICES = 3;
+const DEFAULT_FREE_MAX_DEVICES = 1; // 1 active device at a time; customer can switch anytime
 
 export async function checkEntitlement(
   adminClient: SupabaseClient,

@@ -9,10 +9,33 @@ Deno.serve(async (req) => {
 
   try {
     const { profile, adminClient } = await requireUser(req);
-    const { deviceIdHash, deviceLabel, extensionVersion } = await req.json();
+    const body = await req.json();
+
+    // Allow customer to disconnect one of their own browsers from the website
+    if (body?.action === 'self_revoke' && body?.deviceId) {
+      const { error } = await adminClient
+        .from('devices')
+        .update({ status: 'revoked' })
+        .eq('id', String(body.deviceId))
+        .eq('customer_id', profile.id);
+      if (error) return errorJson(error.message, 'DB_ERROR', 500);
+      const entitlement = await checkEntitlement(adminClient, profile.id, null);
+      return json({ ok: true, entitlement });
+    }
+
+    const { deviceIdHash, deviceLabel, extensionVersion, switchDevice } = body;
 
     if (!deviceIdHash || typeof deviceIdHash !== 'string' || deviceIdHash.length < 32) {
       return errorJson('Valid deviceIdHash is required', 'INVALID_DEVICE', 400);
+    }
+
+    // If user explicitly chooses "Switch to this device", pause their other active browsers first
+    if (switchDevice === true) {
+      await adminClient
+        .from('devices')
+        .update({ status: 'revoked' })
+        .eq('customer_id', profile.id)
+        .neq('device_id_hash', deviceIdHash);
     }
 
     // Check existing entitlement & device limit before enrolling/re-enrolling device

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { LogOut, Download, RefreshCw } from 'lucide-react';
+import { LogOut, Download, RefreshCw, KeyRound } from 'lucide-react';
 import { supabase, callFn } from '../lib/supabase';
 
 export default function Dashboard({ session }: { session: Session }) {
   const [bootstrap, setBootstrap] = useState<any>(null);
   const [devices, setDevices] = useState<any[]>([]);
+  const [pairingCode, setPairingCode] = useState<{ code: string; expiresAt: string } | null>(null);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
@@ -52,6 +53,28 @@ export default function Dashboard({ session }: { session: Session }) {
     }
   };
 
+  const handleCreatePairingCode = async () => {
+    setError('');
+    try {
+      const data = await callFn('pairing-code', { body: { action: 'create' } });
+      setPairingCode({ code: data.code, expiresAt: data.expiresAt });
+    } catch (e: any) {
+      setError(e.message);
+    }
+  };
+
+  const handleDisconnect = async (deviceId: string) => {
+    setError('');
+    setNotice('');
+    try {
+      await callFn('device-enroll', { body: { action: 'self_revoke', deviceId } });
+      setNotice('Browser disconnected. You can now use LeadsWine on another device.');
+      await loadAll();
+    } catch (e: any) {
+      setError(e.message);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[#fcfcfb] text-zinc-950">
       <header className="border-b border-zinc-200/80">
@@ -80,31 +103,61 @@ export default function Dashboard({ session }: { session: Session }) {
           <div className="flex items-center gap-2 text-xs font-medium">
             <span className={`w-1.5 h-1.5 rounded-full ${ent?.allowed ? 'bg-emerald-500' : 'bg-zinc-400'}`} />
             <span className={ent?.allowed ? 'text-emerald-800' : 'text-zinc-500'}>
-              {ent?.allowed ? 'Account ready · Free access' : ent?.reason || 'Access paused'}
+              {ent?.allowed ? 'Account ready · 1 active browser at a time' : ent?.reason || 'Access paused'}
             </span>
           </div>
-          <h1 className="text-2xl font-semibold tracking-tight">Download the extension</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Download &amp; manage your browser</h1>
           <p className="text-sm text-zinc-500">
-            All filters, rules, schedules, and lead history live inside Chrome. After installing, simply click <strong>Continue with Google</strong> inside the extension popup.
+            All filters, rules, and lead history live inside Chrome. Sign in directly with Google inside the extension — or use a 6-digit code when signing in on another device.
           </p>
         </div>
 
         {notice && <div className="text-xs text-emerald-800 bg-emerald-50 border border-emerald-200/80 px-3.5 py-2.5 rounded-md">{notice}</div>}
         {error && <div className="text-xs text-red-700 bg-red-50 border border-red-200 px-3.5 py-2.5 rounded-md">{error}</div>}
 
-        <div className="py-6 border-y border-zinc-200 flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="text-sm font-medium">LeadsWine for Chrome (v1.5.0)</div>
-            <div className="text-xs text-zinc-500">
-              Unzip it, open <code className="text-zinc-700">chrome://extensions</code>, enable Developer mode, and select Load unpacked.
+        <div className="divide-y divide-zinc-200 border-y border-zinc-200">
+          <div className="py-6 flex flex-wrap items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="text-sm font-medium">LeadsWine for Chrome (v1.5.0)</div>
+              <div className="text-xs text-zinc-500">
+                Unzip it, open <code className="text-zinc-700">chrome://extensions</code>, enable Developer mode, and select Load unpacked.
+              </div>
             </div>
+            <button
+              onClick={handleDownload}
+              className="px-4 py-2 rounded-md bg-emerald-900 hover:bg-emerald-800 text-white text-xs font-medium inline-flex items-center gap-1.5 transition shrink-0"
+            >
+              <Download className="w-3.5 h-3.5" /> Download v1.5.0
+            </button>
           </div>
-          <button
-            onClick={handleDownload}
-            className="px-4 py-2 rounded-md bg-emerald-900 hover:bg-emerald-800 text-white text-xs font-medium inline-flex items-center gap-1.5 transition shrink-0"
-          >
-            <Download className="w-3.5 h-3.5" /> Download v1.5.0
-          </button>
+
+          <div className="py-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="space-y-1">
+                <div className="text-sm font-medium">Sign in on another device</div>
+                <div className="text-xs text-zinc-500">
+                  Optional 6-character one-time code (valid for 10 minutes) if you prefer not to sign in with Google on that browser.
+                </div>
+              </div>
+              <button
+                onClick={handleCreatePairingCode}
+                className="px-3.5 py-2 rounded-md border border-zinc-300 hover:border-zinc-400 text-zinc-800 text-xs font-medium inline-flex items-center gap-1.5 transition shrink-0"
+              >
+                <KeyRound className="w-3.5 h-3.5" /> Generate code
+              </button>
+            </div>
+
+            {pairingCode && (
+              <div className="pt-2 flex flex-wrap items-baseline justify-between gap-3">
+                <span className="text-3xl font-mono font-semibold tracking-[0.25em] text-zinc-950">
+                  {pairingCode.code}
+                </span>
+                <span className="text-xs text-zinc-500">
+                  Expires at {new Date(pairingCode.expiresAt).toLocaleTimeString()}
+                </span>
+              </div>
+            )}
+          </div>
         </div>
 
         <section className="space-y-3">
@@ -116,20 +169,33 @@ export default function Dashboard({ session }: { session: Session }) {
             {devices.length === 0 ? (
               <div className="py-8 text-center text-xs text-zinc-500">No browsers linked yet.</div>
             ) : (
-              devices.map((d) => (
-                <div key={d.id} className="py-3 flex items-center justify-between gap-4 text-sm">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${d.status === 'active' ? 'bg-emerald-500' : 'bg-zinc-400'}`} />
-                    <span className="text-zinc-900 truncate">{d.device_label || 'Chrome'}</span>
-                    {d.extension_version && (
-                      <span className="text-xs font-mono text-zinc-400">v{d.extension_version}</span>
+              devices.map((d) => {
+                const isActive = d.status === 'active';
+                return (
+                  <div key={d.id} className="py-3 flex items-center justify-between gap-4 text-sm">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${isActive ? 'bg-emerald-500' : 'bg-zinc-400'}`} />
+                      <span className="text-zinc-900 truncate">{d.device_label || 'Chrome'}</span>
+                      {d.extension_version && (
+                        <span className="text-xs font-mono text-zinc-400">v{d.extension_version}</span>
+                      )}
+                      <span className="text-xs text-zinc-400 hidden sm:inline tabular-nums">
+                        · {new Date(d.last_seen_at).toLocaleString()}
+                      </span>
+                    </div>
+                    {isActive ? (
+                      <button
+                        onClick={() => handleDisconnect(d.id)}
+                        className="text-xs text-zinc-500 hover:text-zinc-950 font-medium shrink-0 transition"
+                      >
+                        Disconnect
+                      </button>
+                    ) : (
+                      <span className="text-xs text-zinc-400 shrink-0">Disconnected</span>
                     )}
                   </div>
-                  <span className="text-xs text-zinc-500 tabular-nums shrink-0">
-                    {d.status === 'active' ? new Date(d.last_seen_at).toLocaleString() : 'Paused'}
-                  </span>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         </section>

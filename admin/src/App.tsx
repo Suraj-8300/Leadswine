@@ -275,7 +275,7 @@ export default function App() {
                     const allDevs: any[] = u.devices || [];
                     const activeDevs = allDevs.filter((d) => d.status === 'active').length;
                     const latestSub = (u.subscriptions || [])[0];
-                    const maxDevs = latestSub?.max_devices ?? 3;
+                    const maxDevs = latestSub?.max_devices ?? 1;
                     const isExpanded = expandedUserId === u.id;
                     const isPaused = u.account_status === 'suspended';
 
