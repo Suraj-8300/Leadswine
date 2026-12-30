@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { Shield, Users, Activity, ScrollText, LogOut, RefreshCw, Download, ChevronDown, ChevronRight } from 'lucide-react';
+import { Shield, Users, Activity, LayoutDashboard, ScrollText, LogOut, RefreshCw, Download, ChevronDown, ChevronRight } from 'lucide-react';
 import { supabase, adminAction } from './lib/supabase';
 
 type AdminTab = 'overview' | 'users' | 'admins' | 'leads' | 'audit';
@@ -168,7 +168,7 @@ export default function App() {
   const pausedUsers = regularUsers.filter((u) => u.account_status === 'suspended').length;
 
   const navItems: { id: AdminTab; label: string; count?: number; icon: any }[] = [
-    { id: 'overview', label: 'Overview', icon: Activity },
+    { id: 'overview', label: 'Overview', icon: LayoutDashboard },
     { id: 'users', label: 'Users', count: regularUsers.length, icon: Users },
     { id: 'admins', label: 'Admins', count: adminUsers.length, icon: Shield },
     { id: 'leads', label: 'Activity', icon: Activity },
@@ -396,6 +396,8 @@ export default function App() {
             <div className="space-y-6">
               <div className="flex flex-wrap items-center gap-2 pb-5 border-b border-zinc-200">
                 <input
+                  id="new-admin-email"
+                  name="new-admin-email"
                   type="email"
                   value={newAdminEmail}
                   onChange={(e) => setNewAdminEmail(e.target.value)}
