@@ -1,21 +1,18 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { Shield, Users, CheckCircle2, CreditCard, Activity, ScrollText, LogOut, RefreshCw, Download, Tag } from 'lucide-react';
+import { Shield, Users, Activity, ScrollText, LogOut, RefreshCw, Download, ChevronDown, ChevronUp } from 'lucide-react';
 import { supabase, adminAction } from './lib/supabase';
 
-type AdminTab = 'overview' | 'approvals' | 'payments' | 'customers' | 'admins' | 'leads' | 'plans' | 'audit';
+type AdminTab = 'overview' | 'users' | 'admins' | 'leads' | 'audit';
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
-  const [tab, setTab] = useState<AdminTab>('overview');
-  const [metrics, setMetrics] = useState<any>({});
-  const [approvals, setApprovals] = useState<any[]>([]);
-  const [payments, setPayments] = useState<any[]>([]);
-  const [customers, setCustomers] = useState<any[]>([]);
+  const [tab, setTab] = useState<AdminTab>('users');
+  const [users, setUsers] = useState<any[]>([]);
   const [leads, setLeads] = useState<any[]>([]);
-  const [plans, setPlans] = useState<any[]>([]);
   const [audits, setAudits] = useState<any[]>([]);
+  const [expandedUserId, setExpandedUserId] = useState<string | null>(null);
   const [newAdminEmail, setNewAdminEmail] = useState('');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -42,29 +39,23 @@ export default function App() {
       }
       setIsAdmin(true);
 
-      const [ov, appRes, payRes, profRes, sellerRes, subRes, devRes, leadRes, planRes, audRes] = await Promise.all([
-        adminAction({ action: 'overview' }),
-        supabase.from('approval_requests').select('*').order('requested_at', { ascending: false }).limit(50),
-        supabase.from('payment_orders').select('*').order('created_at', { ascending: false }).limit(50),
+      const [profRes, sellerRes, subRes, devRes, leadRes, audRes] = await Promise.all([
         supabase.from('profiles').select('*').order('created_at', { ascending: false }).limit(200),
         supabase.from('seller_accounts').select('*'),
         supabase.from('subscriptions').select('*').order('expires_at', { ascending: false }),
-        supabase.from('devices').select('*'),
+        supabase.from('devices').select('*').order('last_seen_at', { ascending: false }),
         supabase.from('lead_events').select('*').order('occurred_at', { ascending: false }).limit(100),
-        supabase.from('plans').select('*').order('price_inr', { ascending: true }),
         supabase.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(100),
       ]);
 
-      const firstErr = [appRes, payRes, profRes, sellerRes, subRes, devRes, leadRes, planRes, audRes].find((r) => r.error)?.error;
+      const firstErr = [profRes, sellerRes, subRes, devRes, leadRes, audRes].find((r) => r.error)?.error;
       if (firstErr) setError(firstErr.message);
 
       const profilesById = new Map<string, any>();
       for (const p of profRes.data ?? []) profilesById.set(p.id, p);
 
-      const sellersById = new Map<string, any>();
       const sellersByCustomer = new Map<string, any[]>();
       for (const s of sellerRes.data ?? []) {
-        sellersById.set(s.id, s);
         const list = sellersByCustomer.get(s.customer_id) ?? [];
         list.push(s);
         sellersByCustomer.set(s.customer_id, list);
@@ -84,29 +75,18 @@ export default function App() {
         devsByCustomer.set(d.customer_id, list);
       }
 
-      const hydratedCustomers = (profRes.data ?? []).map((p) => ({
+      const hydratedUsers = (profRes.data ?? []).map((p) => ({
         ...p,
         seller_accounts: sellersByCustomer.get(p.id) ?? [],
         subscriptions: subsByCustomer.get(p.id) ?? [],
         devices: devsByCustomer.get(p.id) ?? [],
       }));
 
-      setMetrics(ov.metrics || {});
-      setApprovals((appRes.data ?? []).map((a) => ({
-        ...a,
-        profiles: profilesById.get(a.customer_id) ?? null,
-        seller_accounts: a.seller_account_id ? sellersById.get(a.seller_account_id) ?? null : null,
-      })));
-      setPayments((payRes.data ?? []).map((o) => ({
-        ...o,
-        profiles: profilesById.get(o.customer_id) ?? null,
-      })));
-      setCustomers(hydratedCustomers);
+      setUsers(hydratedUsers);
       setLeads((leadRes.data ?? []).map((l) => ({
         ...l,
         profiles: profilesById.get(l.customer_id) ?? null,
       })));
-      setPlans(planRes.data ?? []);
       setAudits(audRes.data ?? []);
     } catch (e: any) {
       setError(e.message);
@@ -118,8 +98,8 @@ export default function App() {
     void loadData();
     const channel = supabase
       .channel('admin-live')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'payment_orders' }, () => void loadData())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'approval_requests' }, () => void loadData())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'devices' }, () => void loadData())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () => void loadData())
       .subscribe();
     const poll = setInterval(() => {
       if (document.visibilityState === 'visible') void loadData();
@@ -176,6 +156,16 @@ export default function App() {
     }
   };
 
+  const regularUsers = users.filter((u) => u.role === 'customer');
+  const adminUsers = users
+    .filter((u) => u.role === 'admin' || u.role === 'superadmin')
+    .sort((a, b) => (a.role === 'superadmin' ? -1 : b.role === 'superadmin' ? 1 : 0));
+  const totalActiveDevices = users.reduce(
+    (sum, u) => sum + (u.devices || []).filter((d: any) => d.status === 'active').length,
+    0
+  );
+  const pausedUsers = regularUsers.filter((u) => u.account_status === 'suspended').length;
+
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
       <header className="border-b border-slate-800 bg-slate-900/60">
@@ -183,12 +173,14 @@ export default function App() {
           <div className="flex items-center gap-3">
             <div className="w-8 h-8 rounded-lg bg-amber-500 text-slate-950 flex items-center justify-center font-extrabold text-sm">LW</div>
             <div>
-              <div className="font-bold leading-none">LeadsWine Admin Panel</div>
+              <div className="font-bold leading-none">LeadsWine Admin</div>
               <div className="text-xs text-slate-400">{session.user.email}</div>
             </div>
           </div>
           <div className="flex gap-2">
-            <button onClick={loadData} className="p-2 rounded-lg border border-slate-700 hover:bg-slate-800"><RefreshCw className="w-4 h-4" /></button>
+            <button onClick={loadData} className="p-2 rounded-lg border border-slate-700 hover:bg-slate-800" title="Refresh">
+              <RefreshCw className="w-4 h-4" />
+            </button>
             <button onClick={() => supabase.auth.signOut()} className="px-3 py-2 rounded-lg border border-slate-700 hover:bg-slate-800 text-xs flex items-center gap-1.5">
               <LogOut className="w-3.5 h-3.5" /> Sign Out
             </button>
@@ -200,19 +192,16 @@ export default function App() {
         <nav className="flex flex-wrap gap-2">
           {[
             { id: 'overview', label: 'Overview', icon: Activity },
-            { id: 'approvals', label: `Approvals (${metrics.pendingApprovals || 0})`, icon: CheckCircle2 },
-            { id: 'payments', label: `Payments (${metrics.pendingPayments || 0})`, icon: CreditCard },
-            { id: 'customers', label: `Customers (${customers.filter((c) => c.role === 'customer').length})`, icon: Users },
-            { id: 'admins', label: `Admins (${customers.filter((c) => c.role === 'admin' || c.role === 'superadmin').length})`, icon: Shield },
+            { id: 'users', label: `Users (${regularUsers.length})`, icon: Users },
+            { id: 'admins', label: `Admins (${adminUsers.length})`, icon: Shield },
             { id: 'leads', label: 'Lead Activity', icon: Activity },
-            { id: 'plans', label: 'Plans', icon: Tag },
             { id: 'audit', label: 'Audit Logs', icon: ScrollText },
           ].map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               onClick={() => setTab(id as AdminTab)}
-              className={`px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 border ${
-                tab === id ? 'bg-amber-500 border-amber-400 text-slate-950' : 'bg-slate-900 border-slate-800 text-slate-300 hover:bg-slate-800'
+              className={`px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 border transition ${
+                tab === id ? 'bg-slate-100 border-slate-100 text-slate-950' : 'bg-slate-900 border-slate-800 text-slate-300 hover:bg-slate-800'
               }`}
             >
               <Icon className="w-4 h-4" /> {label}
@@ -220,20 +209,18 @@ export default function App() {
           ))}
         </nav>
 
-        {notice && <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-sm">{notice}</div>}
+        {notice && <div className="p-3 rounded-lg bg-slate-800/80 border border-slate-700 text-slate-200 text-sm">{notice}</div>}
         {error && <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-red-300 text-sm">{error}</div>}
 
         {tab === 'overview' && (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             {[
-              { label: 'Customers', value: metrics.totalCustomers ?? 0 },
-              { label: 'Active Subs', value: metrics.activeSubscriptions ?? 0 },
-              { label: 'Pending Approvals', value: metrics.pendingApprovals ?? 0 },
-              { label: 'Pending UPI', value: metrics.pendingPayments ?? 0 },
-              { label: 'Expiring ≤7d', value: metrics.expiringIn7Days ?? 0 },
-              { label: 'Verified Rev.', value: `₹${metrics.totalRevenueInr ?? 0}` },
+              { label: 'Total Users', value: regularUsers.length },
+              { label: 'Active Devices', value: totalActiveDevices },
+              { label: 'Paused Users', value: pausedUsers },
+              { label: 'Synced Lead Events', value: leads.length },
             ].map((k) => (
-              <div key={k.label} className="p-4 rounded-xl bg-slate-900 border border-slate-800">
+              <div key={k.label} className="p-5 rounded-xl bg-slate-900 border border-slate-800">
                 <div className="text-2xl font-bold">{k.value}</div>
                 <div className="text-xs text-slate-400 mt-1">{k.label}</div>
               </div>
@@ -241,118 +228,153 @@ export default function App() {
           </div>
         )}
 
-        {tab === 'approvals' && (
-          <div className="rounded-2xl bg-slate-900 border border-slate-800 overflow-x-auto">
-            <table className="w-full text-sm text-left">
-              <thead className="bg-slate-800/60 text-xs uppercase text-slate-400">
-                <tr>
-                  <th className="p-3">Customer</th>
-                  <th className="p-3">Seller ID</th>
-                  <th className="p-3">Status</th>
-                  <th className="p-3">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800">
-                {approvals.map((r) => (
-                  <tr key={r.id}>
-                    <td className="p-3">{r.profiles?.full_name || r.profiles?.email}<div className="text-xs text-slate-400">{r.profiles?.email}</div></td>
-                    <td className="p-3 font-mono text-xs">{r.seller_accounts?.seller_id || '—'}</td>
-                    <td className="p-3"><span className="px-2 py-0.5 rounded bg-slate-800 text-xs uppercase">{r.status}</span></td>
-                    <td className="p-3 space-x-2 whitespace-nowrap">
-                      {r.status === 'pending' && (
-                        <>
-                          <button onClick={() => runAction({ action: 'approval_action', requestId: r.id, decision: 'approve', activateDays: 30, maxDevices: 1 }, 'Approved & activated 30 days')} className="px-2.5 py-1 rounded bg-emerald-600 text-xs font-semibold">Approve +30d</button>
-                          <button onClick={() => {
-                            const reason = window.prompt('Rejection reason:') || 'Not eligible';
-                            void runAction({ action: 'approval_action', requestId: r.id, decision: 'reject', rejectionReason: reason }, 'Request rejected');
-                          }} className="px-2.5 py-1 rounded bg-red-600 text-xs font-semibold">Reject</button>
-                        </>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        {tab === 'users' && (
+          <div className="rounded-2xl bg-slate-900 border border-slate-800 overflow-hidden divide-y divide-slate-800">
+            <div className="grid grid-cols-12 px-4 py-3 bg-slate-800/50 text-xs uppercase text-slate-400 font-medium">
+              <div className="col-span-5">User</div>
+              <div className="col-span-2 hidden sm:block">Seller ID</div>
+              <div className="col-span-2">Status</div>
+              <div className="col-span-1 text-center">Devices</div>
+              <div className="col-span-2 text-right">Details</div>
+            </div>
 
-        {tab === 'payments' && (
-          <div className="rounded-2xl bg-slate-900 border border-slate-800 overflow-x-auto">
-            <table className="w-full text-sm text-left">
-              <thead className="bg-slate-800/60 text-xs uppercase text-slate-400">
-                <tr>
-                  <th className="p-3">Order</th>
-                  <th className="p-3">Customer</th>
-                  <th className="p-3">Amount</th>
-                  <th className="p-3">UTR</th>
-                  <th className="p-3">Status</th>
-                  <th className="p-3">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800">
-                {payments.map((o) => (
-                  <tr key={o.id}>
-                    <td className="p-3 font-mono text-xs">{o.order_code}</td>
-                    <td className="p-3 text-xs">{o.profiles?.email}</td>
-                    <td className="p-3 font-semibold">₹{o.amount_inr} <span className="text-xs text-slate-400">({o.duration_days}d)</span></td>
-                    <td className="p-3 font-mono text-xs">{o.utr_number || '—'}</td>
-                    <td className="p-3"><span className="px-2 py-0.5 rounded bg-slate-800 text-xs uppercase">{o.status}</span></td>
-                    <td className="p-3 space-x-2 whitespace-nowrap">
-                      {['created', 'submitted'].includes(o.status) && (
-                        <>
-                          <button onClick={() => runAction({ action: 'payment_action', orderId: o.id, decision: 'verify' }, `Payment ${o.order_code} verified & activated!`)} className="px-2.5 py-1 rounded bg-emerald-600 text-xs font-semibold">Verify &amp; Activate</button>
-                          <button onClick={() => {
-                            const reason = window.prompt('Rejection reason:') || 'UTR not matched';
-                            void runAction({ action: 'payment_action', orderId: o.id, decision: 'reject', rejectionReason: reason }, 'Payment rejected');
-                          }} className="px-2.5 py-1 rounded bg-red-600 text-xs font-semibold">Reject</button>
-                        </>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+            {regularUsers.length === 0 ? (
+              <div className="p-8 text-center text-sm text-slate-500">No users signed up yet.</div>
+            ) : regularUsers.map((u) => {
+              const allDevs: any[] = u.devices || [];
+              const activeDevs = allDevs.filter((d) => d.status === 'active').length;
+              const latestSub = (u.subscriptions || [])[0];
+              const maxDevs = latestSub?.max_devices ?? 3;
+              const isExpanded = expandedUserId === u.id;
+              const isPaused = u.account_status === 'suspended';
 
-        {tab === 'customers' && (
-          <div className="rounded-2xl bg-slate-900 border border-slate-800 overflow-x-auto">
-            <table className="w-full text-sm text-left">
-              <thead className="bg-slate-800/60 text-xs uppercase text-slate-400">
-                <tr>
-                  <th className="p-3">Customer</th>
-                  <th className="p-3">Seller ID</th>
-                  <th className="p-3">Status</th>
-                  <th className="p-3">Devices</th>
-                  <th className="p-3">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800">
-                {customers.filter((c) => c.role === 'customer').map((c) => {
-                  const activeDev = (c.devices || []).filter((d: any) => d.status === 'active').length;
-                  const latestSub = (c.subscriptions || [])[0];
-                  return (
-                    <tr key={c.id}>
-                      <td className="p-3">{c.full_name || c.email}<div className="text-xs text-slate-400">{c.email}</div></td>
-                      <td className="p-3 font-mono text-xs">{c.seller_accounts?.[0]?.seller_id || '—'}</td>
-                      <td className="p-3"><span className="px-2 py-0.5 rounded bg-slate-800 text-xs uppercase">{c.account_status}</span></td>
-                      <td className="p-3 text-xs">{activeDev} / {latestSub?.max_devices ?? 1}</td>
-                      <td className="p-3 space-x-1.5 whitespace-nowrap">
-                        <button onClick={() => runAction({ action: 'subscription_action', customerId: c.id, subAction: 'renew', days: 30 }, 'Extended +30 days')} className="px-2 py-1 rounded bg-emerald-600/80 text-xs">+30d</button>
-                        <button onClick={() => {
-                          const cap = Number(window.prompt('New max devices:', String(latestSub?.max_devices ?? 1)));
-                          if (cap > 0) void runAction({ action: 'subscription_action', customerId: c.id, subAction: 'update_max_devices', maxDevices: cap }, `Device limit updated to ${cap}`);
-                        }} className="px-2 py-1 rounded bg-blue-600/80 text-xs">Devices</button>
-                        <button onClick={() => runAction({ action: 'subscription_action', customerId: c.id, subAction: c.account_status === 'suspended' ? 'reactivate' : 'suspend' }, 'Status updated')} className="px-2 py-1 rounded bg-amber-600/80 text-xs">{c.account_status === 'suspended' ? 'Reactivate' : 'Suspend'}</button>
-                        <button onClick={() => runAction({ action: 'subscription_action', customerId: c.id, subAction: 'expire' }, 'Subscription expired now')} className="px-2 py-1 rounded bg-slate-700 text-xs">Expire</button>
-                        <button onClick={() => runAction({ action: 'seller_reset', customerId: c.id }, 'Seller binding reset')} className="px-2 py-1 rounded bg-slate-700 text-xs">Reset Seller</button>
-                        <button onClick={() => runAction({ action: 'device_revoke', customerId: c.id, revokeAll: true }, 'All devices revoked')} className="px-2 py-1 rounded bg-red-600/80 text-xs">Revoke Devs</button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+              return (
+                <div key={u.id} className="divide-y divide-slate-800/60">
+                  <div className="grid grid-cols-12 items-center px-4 py-3.5 text-sm hover:bg-slate-800/30 transition">
+                    <div className="col-span-5 min-w-0 pr-2">
+                      <div className="font-medium truncate">{u.full_name || u.email}</div>
+                      <div className="text-xs text-slate-400 truncate">{u.email}</div>
+                    </div>
+                    <div className="col-span-2 hidden sm:block font-mono text-xs text-slate-400">
+                      {u.seller_accounts?.[0]?.seller_id || '—'}
+                    </div>
+                    <div className="col-span-2">
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium ${
+                        isPaused
+                          ? 'bg-slate-800 text-slate-400 border border-slate-700'
+                          : 'bg-emerald-500/10 text-emerald-300 border border-emerald-500/20'
+                      }`}>
+                        {isPaused ? 'Paused' : 'Active'}
+                      </span>
+                    </div>
+                    <div className="col-span-1 text-center text-xs text-slate-300">
+                      {activeDevs}/{maxDevs}
+                    </div>
+                    <div className="col-span-2 flex justify-end">
+                      <button
+                        onClick={() => setExpandedUserId(isExpanded ? null : u.id)}
+                        className="px-2.5 py-1 rounded-md border border-slate-700/80 hover:bg-slate-800 text-xs text-slate-300 inline-flex items-center gap-1"
+                      >
+                        Manage {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  {isExpanded && (
+                    <div className="bg-slate-950/70 px-5 py-4 space-y-4">
+                      {/* Subtle account actions */}
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="text-xs text-slate-400">
+                          Joined {new Date(u.created_at).toLocaleDateString()} · Seller ID:{' '}
+                          <span className="font-mono text-slate-300">{u.seller_accounts?.[0]?.seller_id || 'not linked'}</span>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            onClick={() => {
+                              const cap = Number(window.prompt('Max devices for this user:', String(maxDevs)));
+                              if (cap > 0) void runAction({ action: 'subscription_action', customerId: u.id, subAction: 'update_max_devices', maxDevices: cap }, `Updated device limit to ${cap}`);
+                            }}
+                            className="px-2.5 py-1 rounded-md border border-slate-700 hover:bg-slate-800 text-xs text-slate-300"
+                          >
+                            Set limit ({maxDevs})
+                          </button>
+                          <button
+                            onClick={() => void runAction({ action: 'seller_reset', customerId: u.id }, 'Seller binding cleared')}
+                            className="px-2.5 py-1 rounded-md border border-slate-700 hover:bg-slate-800 text-xs text-slate-300"
+                          >
+                            Reset seller
+                          </button>
+                          <button
+                            onClick={() => void runAction(
+                              { action: 'subscription_action', customerId: u.id, subAction: isPaused ? 'reactivate' : 'suspend' },
+                              isPaused ? 'Account access restored' : 'Account access paused'
+                            )}
+                            className={`px-2.5 py-1 rounded-md border text-xs ${
+                              isPaused
+                                ? 'border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/10'
+                                : 'border-slate-700 text-slate-300 hover:bg-slate-800'
+                            }`}
+                          >
+                            {isPaused ? 'Restore access' : 'Pause access'}
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Subtle per-device controls */}
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] uppercase tracking-wider text-slate-500 font-medium">
+                            Devices ({allDevs.length})
+                          </span>
+                          {activeDevs > 0 && (
+                            <button
+                              onClick={() => void runAction({ action: 'device_revoke', customerId: u.id, revokeAll: true }, 'Paused all devices for user')}
+                              className="text-[11px] text-slate-400 hover:text-slate-200 underline underline-offset-2"
+                            >
+                              Pause all
+                            </button>
+                          )}
+                        </div>
+
+                        {allDevs.length === 0 ? (
+                          <div className="text-xs text-slate-500 py-2">No browsers linked yet.</div>
+                        ) : (
+                          <div className="space-y-1.5">
+                            {allDevs.map((d) => {
+                              const devActive = d.status === 'active';
+                              return (
+                                <div
+                                  key={d.id}
+                                  className="flex items-center justify-between px-3 py-2 rounded-lg bg-slate-900 border border-slate-800/80 text-xs"
+                                >
+                                  <div className="flex items-center gap-3 min-w-0">
+                                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${devActive ? 'bg-emerald-400' : 'bg-slate-600'}`} />
+                                    <span className="text-slate-200 truncate">{d.device_label || 'Chrome'}</span>
+                                    {d.extension_version && <span className="text-slate-500">v{d.extension_version}</span>}
+                                    <span className="text-slate-500 hidden sm:inline">
+                                      · seen {new Date(d.last_seen_at).toLocaleString()}
+                                    </span>
+                                  </div>
+                                  <button
+                                    onClick={() => void runAction(
+                                      { action: devActive ? 'device_revoke' : 'device_restore', deviceId: d.id },
+                                      devActive ? 'Device paused' : 'Device restored'
+                                    )}
+                                    className="px-2.5 py-0.5 rounded border border-slate-700 hover:bg-slate-800 text-slate-300 shrink-0 ml-2"
+                                  >
+                                    {devActive ? 'Pause' : 'Restore'}
+                                  </button>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
 
@@ -395,49 +417,46 @@ export default function App() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800">
-                  {customers
-                    .filter((c) => c.role === 'admin' || c.role === 'superadmin')
-                    .sort((a, b) => (a.role === 'superadmin' ? -1 : b.role === 'superadmin' ? 1 : 0))
-                    .map((a) => {
-                      const isSuper = a.role === 'superadmin' || a.email?.toLowerCase() === 'surajdhere0000@gmail.com';
-                      return (
-                        <tr key={a.id}>
-                          <td className="p-3">
-                            {a.full_name || a.email}
-                            <div className="text-xs text-slate-400">{a.email}</div>
-                          </td>
-                          <td className="p-3">
-                            <span className={`px-2 py-0.5 rounded text-xs font-semibold uppercase ${
-                              isSuper
-                                ? 'bg-amber-400/20 text-amber-300 border border-amber-400/40'
-                                : 'bg-blue-500/20 text-blue-300'
-                            }`}>
-                              {isSuper ? 'Superadmin' : 'Admin'}
-                            </span>
-                          </td>
-                          <td className="p-3">
-                            <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-xs uppercase">{a.account_status}</span>
-                          </td>
-                          <td className="p-3 text-xs text-slate-400">{new Date(a.created_at).toLocaleDateString()}</td>
-                          <td className="p-3">
-                            {isSuper ? (
-                              <span className="text-xs text-amber-300/80 font-medium">🔒 Permanent</span>
-                            ) : (
-                              <button
-                                onClick={() => {
-                                  if (window.confirm(`Remove admin access for ${a.email}?`)) {
-                                    void runAction({ action: 'admin_demote', targetId: a.id }, `Removed admin access for ${a.email}`);
-                                  }
-                                }}
-                                className="px-2.5 py-1 rounded bg-red-600/80 hover:bg-red-600 text-xs font-semibold"
-                              >
-                                Remove Admin
-                              </button>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
+                  {adminUsers.map((a) => {
+                    const isSuper = a.role === 'superadmin' || a.email?.toLowerCase() === 'surajdhere0000@gmail.com';
+                    return (
+                      <tr key={a.id}>
+                        <td className="p-3">
+                          {a.full_name || a.email}
+                          <div className="text-xs text-slate-400">{a.email}</div>
+                        </td>
+                        <td className="p-3">
+                          <span className={`px-2 py-0.5 rounded text-xs font-semibold uppercase ${
+                            isSuper
+                              ? 'bg-amber-400/20 text-amber-300 border border-amber-400/40'
+                              : 'bg-blue-500/20 text-blue-300'
+                          }`}>
+                            {isSuper ? 'Superadmin' : 'Admin'}
+                          </span>
+                        </td>
+                        <td className="p-3">
+                          <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-xs uppercase">{a.account_status}</span>
+                        </td>
+                        <td className="p-3 text-xs text-slate-400">{new Date(a.created_at).toLocaleDateString()}</td>
+                        <td className="p-3">
+                          {isSuper ? (
+                            <span className="text-xs text-amber-300/80 font-medium">Permanent</span>
+                          ) : (
+                            <button
+                              onClick={() => {
+                                if (window.confirm(`Remove admin access for ${a.email}?`)) {
+                                  void runAction({ action: 'admin_demote', targetId: a.id }, `Removed admin access for ${a.email}`);
+                                }
+                              }}
+                              className="px-2.5 py-1 rounded border border-slate-700 hover:bg-slate-800 text-xs text-slate-300"
+                            >
+                              Remove
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -471,7 +490,7 @@ export default function App() {
                 <thead className="bg-slate-800/60 text-xs uppercase text-slate-400">
                   <tr>
                     <th className="p-3">Time</th>
-                    <th className="p-3">Customer</th>
+                    <th className="p-3">User</th>
                     <th className="p-3">Product</th>
                     <th className="p-3">Event</th>
                     <th className="p-3">Reason</th>
@@ -490,39 +509,6 @@ export default function App() {
                 </tbody>
               </table>
             </div>
-          </div>
-        )}
-
-        {tab === 'plans' && (
-          <div className="grid md:grid-cols-2 gap-4">
-            {plans.map((p) => (
-              <div key={p.id} className="p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-2">
-                <div className="flex justify-between items-start">
-                  <div>
-                    <h3 className="font-bold text-lg">{p.name}</h3>
-                    <div className="text-xs text-slate-400 font-mono">{p.id}</div>
-                  </div>
-                  <span className={`px-2 py-0.5 rounded text-xs ${p.is_active ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-400'}`}>
-                    {p.is_active ? 'Active' : 'Hidden'}
-                  </span>
-                </div>
-                <div className="text-2xl font-bold">₹{p.price_inr} <span className="text-xs font-normal text-slate-400">/ {p.duration_days} days</span></div>
-                <div className="text-xs text-slate-400">Included devices: {p.max_devices} · Extra device: +₹{p.extra_device_price_inr}</div>
-                <button
-                  onClick={async () => {
-                    const price = Number(window.prompt(`New price (INR) for ${p.name}:`, String(p.price_inr)));
-                    const extra = Number(window.prompt(`Extra device price (INR) for ${p.name}:`, String(p.extra_device_price_inr)));
-                    if (!Number.isFinite(price) || price < 0 || !Number.isFinite(extra) || extra < 0) return;
-                    const { error: upErr } = await supabase.from('plans').update({ price_inr: price, extra_device_price_inr: extra }).eq('id', p.id);
-                    if (upErr) setError(upErr.message);
-                    else { setNotice(`Updated ${p.name} pricing.`); void loadData(); }
-                  }}
-                  className="mt-2 px-3 py-1.5 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/30 text-xs font-semibold"
-                >
-                  Edit Pricing
-                </button>
-              </div>
-            ))}
           </div>
         )}
 

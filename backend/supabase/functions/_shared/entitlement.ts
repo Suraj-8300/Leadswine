@@ -37,6 +37,8 @@ export interface EntitlementResult {
 }
 
 const LEASE_TTL_SECONDS = 60 * 60; // 1 hour short-lived lease
+const FREE_ACCESS_MODE = true; // Free for all signed-in users; admin can still suspend users or revoke devices
+const DEFAULT_FREE_MAX_DEVICES = 3;
 
 export async function checkEntitlement(
   adminClient: SupabaseClient,
@@ -93,7 +95,7 @@ export async function checkEntitlement(
   const activeSub = subRes.data ?? null;
   const allDevices = devicesRes.data ?? [];
   const activeDevices = allDevices.filter((d) => d.status === 'active');
-  const maxDevices = activeSub?.max_devices ?? 1;
+  const maxDevices = activeSub?.max_devices ?? (FREE_ACCESS_MODE ? DEFAULT_FREE_MAX_DEVICES : 1);
   const settingsVersion = Number(settingsRes.data?.version ?? 1);
 
   const base: Omit<EntitlementResult, 'allowed' | 'state' | 'reason' | 'lease'> = {
@@ -109,6 +111,15 @@ export async function checkEntitlement(
             Math.ceil((Date.parse(activeSub.expires_at) - now.getTime()) / 86400000)
           ),
         }
+      : FREE_ACCESS_MODE
+      ? {
+          id: 'free-access',
+          plan_id: 'free',
+          max_devices: DEFAULT_FREE_MAX_DEVICES,
+          starts_at: serverTime,
+          expires_at: new Date(now.getTime() + 365 * 86400000).toISOString(),
+          remaining_days: 365,
+        }
       : null,
     seller,
     deviceCount: activeDevices.length,
@@ -122,7 +133,7 @@ export async function checkEntitlement(
   }
 
   if (profile.account_status === 'suspended') {
-    return { ...base, allowed: false, state: 'suspended', reason: 'Account suspended by admin', lease: null };
+    return { ...base, allowed: false, state: 'suspended', reason: 'Your account access is currently paused.', lease: null };
   }
 
   if (profile.account_status === 'rejected') {
@@ -130,12 +141,12 @@ export async function checkEntitlement(
       ...base,
       allowed: false,
       state: 'rejected',
-      reason: latestApproval?.rejection_reason ?? 'Approval request rejected by admin',
+      reason: latestApproval?.rejection_reason ?? 'Account access is currently restricted.',
       lease: null,
     };
   }
 
-  if (profile.account_status === 'pending_approval') {
+  if (!FREE_ACCESS_MODE && profile.account_status === 'pending_approval') {
     return {
       ...base,
       allowed: false,
@@ -145,7 +156,7 @@ export async function checkEntitlement(
     };
   }
 
-  if (!activeSub) {
+  if (!FREE_ACCESS_MODE && !activeSub) {
     return {
       ...base,
       allowed: false,
@@ -162,7 +173,7 @@ export async function checkEntitlement(
         ...base,
         allowed: false,
         state: 'device_revoked',
-        reason: 'This device has been revoked. Please contact admin or re-enroll.',
+        reason: 'This device is currently paused by an administrator.',
         lease: null,
       };
     }
@@ -171,7 +182,7 @@ export async function checkEntitlement(
         ...base,
         allowed: false,
         state: 'device_limit',
-        reason: `Device limit reached (${activeDevices.length}/${maxDevices}). Revoke an old device or upgrade plan.`,
+        reason: `Device limit reached (${activeDevices.length}/${maxDevices}).`,
         lease: null,
       };
     }
@@ -179,6 +190,9 @@ export async function checkEntitlement(
 
   // Sign short-lived lease token
   const signingSecret = Deno.env.get('ENTITLEMENT_SIGNING_SECRET') ?? 'dev-insecure-change-me';
+  const subExpSec = activeSub
+    ? Math.floor(Date.parse(activeSub.expires_at) / 1000)
+    : Math.floor(now.getTime() / 1000) + 365 * 86400;
   const payload = {
     sub: customerId,
     dev: deviceIdHash ?? null,
@@ -187,7 +201,7 @@ export async function checkEntitlement(
     maxDev: maxDevices,
     iat: Math.floor(now.getTime() / 1000),
     exp: Math.floor(now.getTime() / 1000) + LEASE_TTL_SECONDS,
-    subExp: Math.floor(Date.parse(activeSub.expires_at) / 1000),
+    subExp: subExpSec,
   };
   const sig = await hmacSha256Hex(signingSecret, JSON.stringify(payload));
 

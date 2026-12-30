@@ -267,6 +267,14 @@ Deno.serve(async (req) => {
         return json({ ok: true });
       }
 
+      case 'device_restore': {
+        const { deviceId } = body;
+        if (!deviceId) return errorJson('deviceId required', 'INVALID_INPUT', 400);
+        await adminClient.from('devices').update({ status: 'active' }).eq('id', deviceId);
+        await logAudit(adminClient, admin.id, admin.email, 'device_restored', 'device', deviceId, {});
+        return json({ ok: true });
+      }
+
       case 'admin_promote': {
         const email = String(body?.email ?? '').trim().toLowerCase();
         if (!email || !email.includes('@')) {
