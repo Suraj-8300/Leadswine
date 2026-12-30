@@ -191,11 +191,33 @@ Deno.serve(async (req) => {
             .eq('status', 'active');
         } else if (subAction === 'update_max_devices') {
           const cap = Math.max(1, Math.min(50, Math.floor(Number(maxDevices ?? 1))));
-          await adminClient
+          const { data: existingSub } = await adminClient
             .from('subscriptions')
-            .update({ max_devices: cap })
+            .select('id')
             .eq('customer_id', customerId)
-            .eq('status', 'active');
+            .eq('status', 'active')
+            .order('expires_at', { ascending: false })
+            .limit(1)
+            .maybeSingle();
+
+          if (existingSub) {
+            await adminClient
+              .from('subscriptions')
+              .update({ max_devices: cap })
+              .eq('id', existingSub.id);
+          } else {
+            // Free-access user without a subscription row yet — create one to store their admin device cap
+            await adminClient.from('subscriptions').insert({
+              customer_id: customerId,
+              plan_id: 'starter_1d',
+              status: 'active',
+              max_devices: cap,
+              price_paid_inr: 0,
+              starts_at: now.toISOString(),
+              expires_at: new Date(now.getTime() + 3650 * 86400000).toISOString(),
+              created_by: admin.id,
+            });
+          }
         } else {
           return errorJson('Unknown subAction', 'INVALID_ACTION', 400);
         }
