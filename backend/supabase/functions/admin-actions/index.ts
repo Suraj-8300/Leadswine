@@ -165,6 +165,10 @@ Deno.serve(async (req) => {
 
           await adminClient.from('profiles').update({ account_status: 'active' }).eq('id', customerId);
         } else if (subAction === 'suspend') {
+          const { data: targetProf } = await adminClient.from('profiles').select('role, email').eq('id', customerId).maybeSingle();
+          if (targetProf?.role === 'superadmin' || targetProf?.email?.toLowerCase() === 'surajdhere0000@gmail.com') {
+            return errorJson('Forbidden: permanent superadmin cannot be suspended.', 'SUPERADMIN_PROTECTED', 403);
+          }
           await adminClient.from('profiles').update({ account_status: 'suspended' }).eq('id', customerId);
           await adminClient
             .from('subscriptions')
@@ -261,6 +265,68 @@ Deno.serve(async (req) => {
         await adminClient.from('devices').update({ status: 'revoked' }).eq('id', deviceId);
         await logAudit(adminClient, admin.id, admin.email, 'device_revoked', 'device', deviceId, {});
         return json({ ok: true });
+      }
+
+      case 'admin_promote': {
+        const email = String(body?.email ?? '').trim().toLowerCase();
+        if (!email || !email.includes('@')) {
+          return errorJson('Valid email address required', 'INVALID_EMAIL', 400);
+        }
+        const { data: target } = await adminClient
+          .from('profiles')
+          .select('id, email, role')
+          .eq('email', email)
+          .maybeSingle();
+
+        if (!target) {
+          return errorJson('No account found for that email. Ask them to sign in once with Google first.', 'USER_NOT_FOUND', 404);
+        }
+        if (target.role === 'superadmin') {
+          return errorJson('That account is already the permanent superadmin.', 'ALREADY_SUPERADMIN', 400);
+        }
+        if (target.role === 'admin') {
+          return json({ ok: true, alreadyAdmin: true, profile: target });
+        }
+
+        const { data: updated, error } = await adminClient
+          .from('profiles')
+          .update({ role: 'admin', account_status: 'active' })
+          .eq('id', target.id)
+          .select('id, email, role, account_status')
+          .single();
+
+        if (error) return errorJson(error.message, 'DB_ERROR', 500);
+
+        await logAudit(adminClient, admin.id, admin.email, 'admin_promoted', 'profile', target.id, { email: target.email });
+        return json({ ok: true, profile: updated });
+      }
+
+      case 'admin_demote': {
+        const targetId = String(body?.targetId ?? '');
+        if (!targetId) return errorJson('targetId required', 'INVALID_INPUT', 400);
+
+        const { data: target } = await adminClient
+          .from('profiles')
+          .select('id, email, role')
+          .eq('id', targetId)
+          .maybeSingle();
+
+        if (!target) return errorJson('Admin account not found', 'NOT_FOUND', 404);
+        if (target.role === 'superadmin' || target.email.toLowerCase() === 'surajdhere0000@gmail.com') {
+          return errorJson('Forbidden: permanent superadmin cannot be removed or demoted.', 'SUPERADMIN_PROTECTED', 403);
+        }
+
+        const { data: updated, error } = await adminClient
+          .from('profiles')
+          .update({ role: 'customer' })
+          .eq('id', target.id)
+          .select('id, email, role')
+          .single();
+
+        if (error) return errorJson(error.message, 'DB_ERROR', 500);
+
+        await logAudit(adminClient, admin.id, admin.email, 'admin_demoted', 'profile', target.id, { email: target.email });
+        return json({ ok: true, profile: updated });
       }
 
       case 'seller_reset': {

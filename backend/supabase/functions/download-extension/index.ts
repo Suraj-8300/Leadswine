@@ -10,7 +10,7 @@ Deno.serve(async (req) => {
     const { profile, adminClient } = await requireUser(req);
 
     // Allow admins or active subscribers to download the obfuscated extension zip
-    if (profile.role !== 'admin') {
+    if (profile.role !== 'admin' && profile.role !== 'superadmin') {
       const ent = await checkEntitlement(adminClient, profile.id);
       if (!ent.allowed) {
         return errorJson(

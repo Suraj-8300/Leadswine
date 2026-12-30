@@ -16,6 +16,7 @@ export default function App() {
   const [leads, setLeads] = useState<any[]>([]);
   const [plans, setPlans] = useState<any[]>([]);
   const [audits, setAudits] = useState<any[]>([]);
+  const [newAdminEmail, setNewAdminEmail] = useState('');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
@@ -35,7 +36,7 @@ export default function App() {
         .eq('id', session.user.id)
         .single();
 
-      if (prof?.role !== 'admin') {
+      if (prof?.role !== 'admin' && prof?.role !== 'superadmin') {
         setIsAdmin(false);
         return;
       }
@@ -202,7 +203,7 @@ export default function App() {
             { id: 'approvals', label: `Approvals (${metrics.pendingApprovals || 0})`, icon: CheckCircle2 },
             { id: 'payments', label: `Payments (${metrics.pendingPayments || 0})`, icon: CreditCard },
             { id: 'customers', label: `Customers (${customers.filter((c) => c.role === 'customer').length})`, icon: Users },
-            { id: 'admins', label: `Admins (${customers.filter((c) => c.role === 'admin').length})`, icon: Shield },
+            { id: 'admins', label: `Admins (${customers.filter((c) => c.role === 'admin' || c.role === 'superadmin').length})`, icon: Shield },
             { id: 'leads', label: 'Lead Activity', icon: Activity },
             { id: 'plans', label: 'Plans', icon: Tag },
             { id: 'audit', label: 'Audit Logs', icon: ScrollText },
@@ -356,34 +357,90 @@ export default function App() {
         )}
 
         {tab === 'admins' && (
-          <div className="rounded-2xl bg-slate-900 border border-slate-800 overflow-x-auto">
-            <table className="w-full text-sm text-left">
-              <thead className="bg-slate-800/60 text-xs uppercase text-slate-400">
-                <tr>
-                  <th className="p-3">Admin</th>
-                  <th className="p-3">Role</th>
-                  <th className="p-3">Status</th>
-                  <th className="p-3">Added</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800">
-                {customers.filter((c) => c.role === 'admin').map((a) => (
-                  <tr key={a.id}>
-                    <td className="p-3">
-                      {a.full_name || a.email}
-                      <div className="text-xs text-slate-400">{a.email}</div>
-                    </td>
-                    <td className="p-3">
-                      <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-xs font-semibold uppercase">Admin</span>
-                    </td>
-                    <td className="p-3">
-                      <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-xs uppercase">{a.account_status}</span>
-                    </td>
-                    <td className="p-3 text-xs text-slate-400">{new Date(a.created_at).toLocaleDateString()}</td>
+          <div className="space-y-4">
+            <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 flex flex-wrap items-center gap-3">
+              <div className="flex-1 min-w-[220px]">
+                <div className="font-semibold text-sm">Add New Admin</div>
+                <div className="text-xs text-slate-400">Any admin can add or remove regular admins. Permanent superadmin cannot be removed.</div>
+              </div>
+              <input
+                type="email"
+                value={newAdminEmail}
+                onChange={(e) => setNewAdminEmail(e.target.value)}
+                placeholder="email@gmail.com"
+                className="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-slate-100 min-w-[220px]"
+              />
+              <button
+                onClick={async () => {
+                  const email = newAdminEmail.trim().toLowerCase();
+                  if (!email) return;
+                  await runAction({ action: 'admin_promote', email }, `Promoted ${email} to Admin`);
+                  setNewAdminEmail('');
+                }}
+                className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-bold"
+              >
+                Make Admin
+              </button>
+            </div>
+
+            <div className="rounded-2xl bg-slate-900 border border-slate-800 overflow-x-auto">
+              <table className="w-full text-sm text-left">
+                <thead className="bg-slate-800/60 text-xs uppercase text-slate-400">
+                  <tr>
+                    <th className="p-3">Admin</th>
+                    <th className="p-3">Role</th>
+                    <th className="p-3">Status</th>
+                    <th className="p-3">Added</th>
+                    <th className="p-3">Actions</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-slate-800">
+                  {customers
+                    .filter((c) => c.role === 'admin' || c.role === 'superadmin')
+                    .sort((a, b) => (a.role === 'superadmin' ? -1 : b.role === 'superadmin' ? 1 : 0))
+                    .map((a) => {
+                      const isSuper = a.role === 'superadmin' || a.email?.toLowerCase() === 'surajdhere0000@gmail.com';
+                      return (
+                        <tr key={a.id}>
+                          <td className="p-3">
+                            {a.full_name || a.email}
+                            <div className="text-xs text-slate-400">{a.email}</div>
+                          </td>
+                          <td className="p-3">
+                            <span className={`px-2 py-0.5 rounded text-xs font-semibold uppercase ${
+                              isSuper
+                                ? 'bg-amber-400/20 text-amber-300 border border-amber-400/40'
+                                : 'bg-blue-500/20 text-blue-300'
+                            }`}>
+                              {isSuper ? 'Superadmin' : 'Admin'}
+                            </span>
+                          </td>
+                          <td className="p-3">
+                            <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-xs uppercase">{a.account_status}</span>
+                          </td>
+                          <td className="p-3 text-xs text-slate-400">{new Date(a.created_at).toLocaleDateString()}</td>
+                          <td className="p-3">
+                            {isSuper ? (
+                              <span className="text-xs text-amber-300/80 font-medium">🔒 Permanent</span>
+                            ) : (
+                              <button
+                                onClick={() => {
+                                  if (window.confirm(`Remove admin access for ${a.email}?`)) {
+                                    void runAction({ action: 'admin_demote', targetId: a.id }, `Removed admin access for ${a.email}`);
+                                  }
+                                }}
+                                className="px-2.5 py-1 rounded bg-red-600/80 hover:bg-red-600 text-xs font-semibold"
+                              >
+                                Remove Admin
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
 

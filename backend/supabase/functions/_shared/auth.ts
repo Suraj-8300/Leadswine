@@ -6,7 +6,7 @@ export interface AuthContext {
     id: string;
     email: string;
     full_name: string | null;
-    role: 'customer' | 'admin';
+    role: 'customer' | 'admin' | 'superadmin';
     account_status: string;
   };
   adminClient: SupabaseClient;
@@ -48,7 +48,7 @@ export async function requireUser(req: Request): Promise<AuthContext> {
 
 export async function requireAdmin(req: Request): Promise<AuthContext> {
   const ctx = await requireUser(req);
-  if (ctx.profile.role !== 'admin') {
+  if (ctx.profile.role !== 'admin' && ctx.profile.role !== 'superadmin') {
     throw { status: 403, code: 'FORBIDDEN', message: 'Admin access required' };
   }
   return ctx;

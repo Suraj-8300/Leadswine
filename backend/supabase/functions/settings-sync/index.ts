@@ -8,7 +8,7 @@ Deno.serve(async (req) => {
 
   try {
     const { profile, adminClient } = await requireUser(req);
-    const isAdmin = profile.role === 'admin';
+    const isAdmin = profile.role === 'admin' || profile.role === 'superadmin';
 
     if (!isAdmin) {
       const ent = await checkEntitlement(adminClient, profile.id);
